@@ -315,6 +315,7 @@ if [ -f "$llama/CMakeLists.txt" ]; then
     cxx "${eh[@]}" -I "$app_src" -I "$llama/include" -I "$llama/ggml/include" \
         -c "$app_src/nemotron.cpp" -o "$obj/nemotron.o"
     cxx "${eh[@]}" "${sdinc[@]}" -c "$app_src/l24sq_decoder.cpp" -o "$obj/l24sq_decoder.o"
+    cxx -std=c++17 "${eh[@]}" -I "$sd/thirdparty" -c "$app_src/png_write.cpp" -o "$obj/png_write.o"
 fi
 if [ "$display" = 1 ]; then
     for src in display dashboard qrcodegen pad_input; do
@@ -333,7 +334,7 @@ cxx -fno-exceptions -fno-rtti -c "$vk/tooling/native/app_crt.cpp" -o "$obj/app_c
 cxx -fexceptions -fcxx-exceptions -c "$app_src/cpp_runtime.cpp" -o "$obj/app_cpp_runtime.o"
 app_objects=("$obj/app_crt.o" "$obj/app_cpp_runtime.o" "$obj/main.o" "$obj/gen_args.o" "$obj/app_status.o" "$obj/console_stats.o"
     "$obj/models.o" "$obj/net_family.o" "$obj/lora_info.o" "$obj/mem_fit.o" "$obj/gallery_labels.o" "$obj/prompt_tags.o" "$obj/download_core.o" "$obj/downloader.o" "$obj/https_client.o" "$obj/ftp_writer.o" "$obj/upload.o")
-[ -f "$llama/CMakeLists.txt" ] && app_objects+=("$obj/nemotron.o" "$obj/l24sq_decoder.o")
+[ -f "$llama/CMakeLists.txt" ] && app_objects+=("$obj/nemotron.o" "$obj/l24sq_decoder.o" "$obj/png_write.o")
 [ "$display" = 1 ] && app_objects+=("$obj/display.o" "$obj/dashboard.o" "$obj/qrcodegen.o" "$obj/pad_input.o" "$obj/image_file.o")
 
 # ---- the screen (display builds only) --------------------------------------------
@@ -403,7 +404,29 @@ for lib in libSceAgc libSceAgcDriver; do
     "$app_src/ps5cc" -O2 -fPIC -c "$stub_c" -o "$obj/${lib}_stub.o"
     "$sdk/bin/prospero-lld" --shared -soname "$lib.prx" -o "$out/stubs/$lib.so" "$obj/${lib}_stub.o"
 done
-stubs=("$out/stubs/libSceAgc.so" "$out/stubs/libSceAgcDriver.so")
+
+# AMPR (the SSD APR DMA engine llama.cpp's Apr prefetch path calls) comes from
+# libSceAmpr.prx, which the payload SDK does not stub. A stub module of the same
+# name, as in PS5LM's build-app.sh: the functions fail and the prefetch path
+# falls back.
+if [ -f "$llama/CMakeLists.txt" ]; then
+    cat > "$out/stubs/libSceAmpr.c" <<'AMPR_EOF'
+#include <stdint.h>
+int sceAmprCommandBufferConstructor(void *cb) { (void)cb; return -1; }
+int sceAmprCommandBufferReset(void *cb) { (void)cb; return -1; }
+int sceAmprCommandBufferSetBuffer(void *cb, void *mem, uint32_t size) { (void)cb; (void)mem; (void)size; return -1; }
+uint32_t sceAmprCommandBufferGetCurrentOffset(void *cb) { (void)cb; return 0; }
+int sceAmprAprCommandBufferConstructor(void *cb, void *map, void *sg) { (void)cb; (void)map; (void)sg; return -1; }
+int sceAmprAprCommandBufferReadFile(void *cb, void *map, void *sg, uint32_t id, void *dst, uint64_t size, uint64_t off) {
+    (void)cb; (void)map; (void)sg; (void)id; (void)dst; (void)size; (void)off; return -1;
+}
+AMPR_EOF
+    "$app_src/ps5cc" -O2 -fPIC -c "$out/stubs/libSceAmpr.c" -o "$obj/libSceAmpr_stub.o"
+    "$sdk/bin/prospero-lld" --shared -soname "libSceAmpr.prx" -o "$out/stubs/libSceAmpr.so" "$obj/libSceAmpr_stub.o"
+    stubs=("$out/stubs/libSceAgc.so" "$out/stubs/libSceAgcDriver.so" "$out/stubs/libSceAmpr.so")
+else
+    stubs=("$out/stubs/libSceAgc.so" "$out/stubs/libSceAgcDriver.so")
+fi
 
 # ---- the link recipe -------------------------------------------------------------
 # shellcheck source=/dev/null
