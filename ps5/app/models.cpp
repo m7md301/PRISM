@@ -1133,7 +1133,7 @@ std::string checkpoint_from_options(const std::string & body) {
 }
 
 std::string info_json(const std::string & version, const std::string & sd_version, const std::string & sd_commit) {
-    const nlohmann::json out = { { "name", "PS5SD" },
+    const nlohmann::json out = { { "name", "PRISM" },
                                  { "version", version },
                                  { "sd_cpp", { { "version", sd_version }, { "commit", sd_commit } } } };
     return out.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
