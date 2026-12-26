@@ -6,6 +6,7 @@
 #pragma once
 
 #define llama_log_set                      lcx_llama_log_set
+#define ggml_backend_cpu_buffer_type       lcx_ggml_backend_cpu_buffer_type
 #define llama_backend_init                 lcx_llama_backend_init
 #define llama_backend_free                 lcx_llama_backend_free
 #define llama_model_default_params         lcx_llama_model_default_params

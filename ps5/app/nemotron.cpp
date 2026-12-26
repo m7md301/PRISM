@@ -83,6 +83,16 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     llama_model_params mp = llama_model_default_params();
     mp.n_gpu_layers = 999;
     mp.moe_stream   = true;  // routed experts stay on disk; the cache (below) reads them
+    // The llama-server CLI adds this override for --moe-stream (common/arg.cpp:
+    // llm_ffn_exps_cpu_override): routed experts belong to the CPU, so the CPU
+    // MoE cache can keep them on disk. A raw llama_model_params has no such
+    // switch, and without it the load fails with "found no routed expert tensor
+    // in host memory".
+    static const llama_model_tensor_buft_override k_exps_override[2] = {
+        { "\\.ffn_(up|down|gate|gate_up)_(ch|)exps", ggml_backend_cpu_buffer_type() },
+        { nullptr, nullptr },
+    };
+    mp.tensor_buft_overrides = k_exps_override;
 
     llama_model * model = llama_model_load_from_file(gguf.c_str(), mp);
     nlog("generate: llama_model_load_from_file -> %p", (const void *)model);
