@@ -72,6 +72,14 @@ const char *k_system =
 
 }  // namespace
 
+
+static void dump_tokens(const std::vector<llama_token> & tk) {
+    FILE * f = fopen("/data/PS5SD/nemotron-tokens.txt", "w");
+    if (f == nullptr) return;
+    for (size_t i = 0; i < tk.size(); i++) fprintf(f, "%d\n", (int)tk[i]);
+    fclose(f);
+}
+
 TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_t seed) {
     TokenResult r;
     const auto t0 = std::chrono::steady_clock::now();
@@ -238,8 +246,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
         }
         if (skipping) {
             if (t == k_vis_row) {
-                skipping = false;
-                widths.push_back(cur);
+                skipping = false;  // this marker opens row 0; nothing to close yet
                 cur = 0;
             }
             continue;
@@ -264,11 +271,13 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
         r.error = "non-visual token " + std::to_string(t) + " inside the grid at " + std::to_string(i);
         r.codes.clear();
         nlog("parse: %s", r.error.c_str());
+        dump_tokens(tk);
         return r;
     }
     if (!closed || skipping) {
         r.error = "no <|img_end|> in " + std::to_string(tk.size()) + " tokens";
         nlog("parse: %s", r.error.c_str());
+        dump_tokens(tk);
         return r;
     }
     widths.push_back(cur);
@@ -285,6 +294,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
             nlog("parse: ragged grid rows: %s", ws.c_str());
             r.error = "ragged grid rows";
             r.codes.clear();
+            dump_tokens(tk);
             return r;
         }
     }
