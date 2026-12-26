@@ -1,0 +1,234 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5sd <ps5sd@localhost>
+Date: Mon, 19 Oct 2026 23:31:51 +0200
+Subject: [PATCH] server: stop running jobs, list and cancel the queue, A1111
+ interrupt; the application answers the model routes
+
+---
+ examples/server/gallery.cpp       | 97 +++++++++++++++++++++++++++++++
+ examples/server/gallery.h         |  6 ++
+ examples/server/routes_openai.cpp |  6 +-
+ examples/server/routes_sdapi.cpp  | 10 +++-
+ examples/server/routes_sdcpp.cpp  |  3 +-
+ examples/server/server_hooks.h    |  3 +
+ 6 files changed, 121 insertions(+), 4 deletions(-)
+
+diff --git a/examples/server/gallery.cpp b/examples/server/gallery.cpp
+index e8fb0f5..aeaab16 100644
+--- a/examples/server/gallery.cpp
++++ b/examples/server/gallery.cpp
+@@ -17,6 +17,7 @@
+ #include "common/media_io.h"
+ #include "gallery.h"
+ #include "routes.h"
++#include "async_jobs.h"
+ #include "server_hooks.h"
+ 
+ namespace fs = std::filesystem;
+@@ -121,8 +122,104 @@ static void app_route(const httplib::Request& req, httplib::Response& res) {
+     std::free(out);
+ }
+ 
++bool app_compat_route(const char* name, const httplib::Request& req, httplib::Response& res) {
++    char* out              = nullptr;
++    size_t out_len         = 0;
++    const char* type       = nullptr;
++    const std::string path = std::string("compat/") + name;
++    const int status       = sd_app_request(req.method.c_str(), path.c_str(), req.body.data(), req.body.size(),
++                                            &out, &out_len, &type);
++    if (status > 0) {
++        res.status = status;
++        res.set_content(out != nullptr ? std::string(out, out_len) : std::string(),
++                        type != nullptr ? type : "application/json");
++    }
++    std::free(out);
++    return status > 0;
++}
++
++// The queued and generating async jobs, without their images.
++static json active_jobs_json(const AsyncJobManager& manager) {
++    json jobs = json::array();
++    for (const auto& kv : manager.jobs) {
++        const AsyncGenerationJob& job = *kv.second;
++        if (job.status != AsyncJobStatus::Queued && job.status != AsyncJobStatus::Generating) {
++            continue;
++        }
++        json j = make_async_job_json(manager, job);
++        j.erase("preview");
++        j.erase("result");
++        j["prompt"]           = job.kind == AsyncJobKind::VidGen ? job.vid_gen.gen_params.prompt : job.img_gen.gen_params.prompt;
++        j["cancel_requested"] = job.cancel_requested.load();
++        jobs.push_back(j);
++    }
++    std::sort(jobs.begin(), jobs.end(), [](const json& a, const json& b) { return a["created"] < b["created"]; });
++    return jobs;
++}
++
++// Stops the generation that runs now, whichever API started it. sd.cpp
++// clears the flag when the next generation starts, so a stop with nothing
++// running is harmless.
++static bool interrupt_generation(ServerRuntime& rt) {
++    bool async_job = false;
++    {
++        std::lock_guard<std::mutex> lock(rt.async_job_manager->mutex);
++        for (auto& kv : rt.async_job_manager->jobs) {
++            if (kv.second->status == AsyncJobStatus::Generating) {
++                kv.second->cancel_requested.store(true);
++                async_job                   = true;
++            }
++        }
++    }
++    sd_cancel_generation(rt.sd_ctx, SD_CANCEL_ALL);
++    return async_job;
++}
++
+ void register_ps5sd_endpoints(httplib::Server& svr, ServerRuntime& rt) {
+     const SDSvrParams* svr_params = rt.svr_params;
++    ServerRuntime* runtime        = &rt;
++
++    // A1111: switching the model is the application's (sd_app_request).
++    svr.Post("/sdapi/v1/options", [](const httplib::Request& req, httplib::Response& res) {
++        if (!app_compat_route("options", req, res)) {
++            res.status = 200;
++            res.set_content("{}", "application/json");
++        }
++    });
++
++    // A1111: stop the generation that runs (skip does the same here).
++    for (const char* route : {"/sdapi/v1/interrupt", "/sdapi/v1/skip"}) {
++        svr.Post(route, [runtime](const httplib::Request&, httplib::Response& res) {
++            interrupt_generation(*runtime);
++            res.status = 200;
++            res.set_content("{}", "application/json");
++        });
++    }
++
++    //   GET  /ps5sd/v1/jobs         the queued and generating async jobs
++    //   POST /ps5sd/v1/jobs/cancel  cancel all of them and stop what runs now
++    svr.Get("/ps5sd/v1/jobs", [runtime](const httplib::Request&, httplib::Response& res) {
++        std::lock_guard<std::mutex> lock(runtime->async_job_manager->mutex);
++        res.set_content(json({{"jobs", active_jobs_json(*runtime->async_job_manager)}}).dump(), "application/json");
++    });
++    svr.Post("/ps5sd/v1/jobs/cancel", [runtime](const httplib::Request&, httplib::Response& res) {
++        int queued = 0;
++        {
++            AsyncJobManager& manager = *runtime->async_job_manager;
++            std::lock_guard<std::mutex> lock(manager.mutex);
++            const std::deque<std::string> ids = manager.queue;
++            for (const auto& id : ids) {
++                auto it = manager.jobs.find(id);
++                if (it != manager.jobs.end() && it->second->status == AsyncJobStatus::Queued &&
++                    cancel_queued_job(manager, *it->second)) {
++                    ++queued;
++                }
++            }
++        }
++        interrupt_generation(*runtime);
++        res.status = 200;
++        res.set_content(json({{"cancelled_queued", queued}, {"interrupted", true}}).dump(), "application/json");
++    });
+ 
+     svr.Get(R"(/ps5sd/v1/app/(.+))", app_route);
+     svr.Post(R"(/ps5sd/v1/app/(.+))", app_route);
+diff --git a/examples/server/gallery.h b/examples/server/gallery.h
+index 775f8bf..2a60ed0 100644
+--- a/examples/server/gallery.h
++++ b/examples/server/gallery.h
+@@ -4,9 +4,15 @@
+ #include <vector>
+ 
+ #include "common/resource_owners.hpp"
++#include "httplib.h"
+ #include "runtime.h"
+ 
+ // PS5SD: --output-dir. Saves every generated image there as a PNG
+ // (sd_<date>_<time>_<n>.png) and returns the full paths that were written.
+ // Does nothing, and returns an empty list, when --output-dir is not set.
+ std::vector<std::string> save_output_images(const SDSvrParams& svr_params, SDImageVec& images);
++
++// PS5SD: asks the application (sd_app_request) for "compat/<name>", so it can
++// answer a route of the A1111 or OpenAI API itself (its model library, model
++// switches). True when it did; false leaves the route to its own handler.
++bool app_compat_route(const char* name, const httplib::Request& req, httplib::Response& res);
+diff --git a/examples/server/routes_openai.cpp b/examples/server/routes_openai.cpp
+index f936a54..9b44b20 100644
+--- a/examples/server/routes_openai.cpp
++++ b/examples/server/routes_openai.cpp
+@@ -5,6 +5,7 @@
+ #include <regex>
+ 
+ #include "common/common.h"
++#include "gallery.h"
+ #include "common/media_io.h"
+ #include "common/resource_owners.hpp"
+ #include "gallery.h"
+@@ -251,7 +252,10 @@ void register_openai_api_endpoints(httplib::Server& svr, ServerRuntime& rt) {
+     ServerRuntime* runtime = &rt;
+     RuntimeRoutes routes(svr, rt);
+ 
+-    routes.get("/v1/models", [runtime](const httplib::Request&, httplib::Response& res) {
++    routes.get("/v1/models", [runtime](const httplib::Request& req, httplib::Response& res) {
++        if (app_compat_route("models", req, res)) {
++            return;
++        }
+         json r;
+         r["data"] = json::array();
+         if (runtime->sd_ctx) {
+diff --git a/examples/server/routes_sdapi.cpp b/examples/server/routes_sdapi.cpp
+index 60eef34..f517e06 100644
+--- a/examples/server/routes_sdapi.cpp
++++ b/examples/server/routes_sdapi.cpp
+@@ -790,7 +790,10 @@ void register_sdapi_endpoints(httplib::Server& svr, ServerRuntime& rt) {
+         res.set_content(r.dump(), "application/json");
+     });
+ 
+-    routes.get("/sdapi/v1/sd-models", [runtime](const httplib::Request&, httplib::Response& res) {
++    routes.get("/sdapi/v1/sd-models", [runtime](const httplib::Request& req, httplib::Response& res) {
++        if (app_compat_route("sd-models", req, res)) {
++            return;
++        }
+         fs::path model_path = resolve_display_model_path(*runtime);
+         json entry;
+         entry["title"]      = model_path.stem().u8string();
+@@ -806,7 +809,10 @@ void register_sdapi_endpoints(httplib::Server& svr, ServerRuntime& rt) {
+         res.set_content(r.dump(), "application/json");
+     });
+ 
+-    routes.get("/sdapi/v1/options", [runtime](const httplib::Request&, httplib::Response& res) {
++    routes.get("/sdapi/v1/options", [runtime](const httplib::Request& req, httplib::Response& res) {
++        if (app_compat_route("options", req, res)) {
++            return;
++        }
+         fs::path model_path = resolve_display_model_path(*runtime);
+         json r;
+         r["samples_format"]      = "png";
+diff --git a/examples/server/routes_sdcpp.cpp b/examples/server/routes_sdcpp.cpp
+index 1d11b89..b849018 100644
+--- a/examples/server/routes_sdcpp.cpp
++++ b/examples/server/routes_sdcpp.cpp
+@@ -850,9 +850,10 @@ void register_sdcpp_api_endpoints(httplib::Server& svr, ServerRuntime& rt) {
+             return;
+         }
+ 
++        // PS5SD: 202, the job stops after the current step and ends cancelled.
+         if (job.status == AsyncJobStatus::Generating) {
+             job.cancel_requested.store(true);
+-            res.status = 200;
++            res.status = 202;
+             res.set_content(make_async_job_json(manager, job).dump(), "application/json");
+             return;
+         }
+diff --git a/examples/server/server_hooks.h b/examples/server/server_hooks.h
+index 36fc6fc..fee9aa1 100644
+--- a/examples/server/server_hooks.h
++++ b/examples/server/server_hooks.h
+@@ -41,6 +41,9 @@ void sd_activity_job_end(int ok, const char* output_path);
+ // 404). *out_body is a malloc'd body of *out_len bytes or NULL (the server
+ // frees it), *content_type a static string or NULL (application/json).
+ // Called on the server's HTTP threads, possibly several at once.
++// PS5SD: "compat/sd-models", "compat/options" (GET and POST) and
++// "compat/models" come here first for /sdapi/v1/sd-models, /sdapi/v1/options
++// and /v1/models; 0 lets the server answer them itself.
+ int sd_app_request(const char* method, const char* path, const char* body, size_t body_len,
+                    char** out_body, size_t* out_len, const char** content_type);
+ 
