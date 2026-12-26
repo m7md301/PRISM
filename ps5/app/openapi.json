@@ -8810,6 +8810,109 @@
         }
       }
     },
+    "/ps5sd/v1/app/nemotron": {
+      "get": {
+        "tags": [
+          "nemotron"
+        ],
+        "operationId": "nemotronStatus",
+        "summary": "The Nemotron (Labs) job",
+        "description": "Whether a Nemotron-Labs-Image job runs and its stage (ar, decode, done, error), the code count, the AR and total seconds, the saved image (path in outputs) and the error.",
+        "responses": {
+          "200": {
+            "description": "The state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is needed, or it is wrong (code `unauthorized`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "nemotron"
+        ],
+        "operationId": "nemotronGenerate",
+        "summary": "Generate an image with Nemotron-Labs-Image (Labs)",
+        "description": "Starts the autoregressive image generator (Nemotron-Labs-Image-30B-A3B, the GGUF named in docs/NEMOTRON-LABS.md) with the prompt and seed, then decodes the 64x64 visual grid to a PNG in outputs. One job at a time; poll GET /ps5sd/v1/app/nemotron. 202 with the state when started, 409 when a job is already running.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "prompt": {
+                    "type": "string"
+                  },
+                  "seed": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "prompt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started; the state as GET gives it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad body or a file the job needs is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is needed, or it is wrong (code `unauthorized`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A Nemotron job is already running (code `conflict`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ps5sd/v1/app/prompts/expand": {
       "post": {
         "tags": [

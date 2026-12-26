@@ -78,6 +78,7 @@
 #include "prompt_books.hpp"
 #include "prompt_expand.hpp"
 #include "prompt_history.hpp"
+#include "nemotron.hpp"
 #include "downloader.hpp"
 #include "https_client.hpp"
 #include "upload.hpp"
@@ -2483,6 +2484,83 @@ static int prompts_expand_route(const std::string & m, const std::string & p, co
     return 200;
 }
 
+// ---- Nemotron-Labs-Image (Labs) ----------------------------------------------------
+// POST /ps5sd/v1/app/nemotron {"prompt", "seed"}: one job at a time, in a thread of
+// its own (the AR half ~90 s, the decoder another ~80 s on the CPU). GET reports it.
+// The GGUF and the tokenizer safetensors are looked up at fixed places, see
+// docs/NEMOTRON-LABS.md. The PNG lands in outputs like a generated image.
+namespace nemotron_labs {
+constexpr const char * kGguf      = "/data/PS5SD/models/nemotron/Nemotron-Labs-Image-30B-A3B-IQ2_XXS-pad.gguf";
+constexpr const char * kTokenizer = "/data/PS5SD/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors";
+
+std::mutex  mu;
+bool        busy = false;
+std::string stage = "idle";  // idle | ar | decode | done | error
+int         tokens = 0;
+double      ar_seconds = 0, total_seconds = 0;
+std::string image, error;
+
+std::string json() {
+    std::lock_guard<std::mutex> lock(mu);
+    return nlohmann::json{ { "busy", busy },
+                           { "stage", stage },
+                           { "tokens", tokens },
+                           { "ar_seconds", ar_seconds },
+                           { "total_seconds", total_seconds },
+                           { "image", image },
+                           { "error", error } }
+        .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+void start(const std::string & prompt, uint32_t seed) {
+    std::lock_guard<std::mutex> lock(mu);
+    busy          = true;
+    stage         = "ar";
+    tokens        = 0;
+    ar_seconds    = 0;
+    total_seconds = 0;
+    image.clear();
+    error.clear();
+    std::thread([prompt, seed] {
+        const auto t0 = std::chrono::steady_clock::now();
+        const nemotron::TokenResult r = nemotron::generate(kGguf, prompt, seed);
+        std::string err;
+        if (!r.ok) {
+            std::lock_guard<std::mutex> lock(mu);
+            busy  = false;
+            stage = "error";
+            error = r.error;
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            stage      = "decode";
+            tokens     = (int)r.codes.size();
+            ar_seconds = r.seconds;
+        }
+        const std::string path = output_path();
+        const bool        ok   = nemotron::decode_png(kTokenizer, r.codes, r.gh, r.gw, path, err);
+        const double      secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            busy          = false;
+            total_seconds = secs;
+            if (ok) {
+                stage = "done";
+                image = path;
+            } else {
+                stage = "error";
+                error = err;
+                ::unlink(path.c_str());
+            }
+        }
+        if (ok) {
+            g_status.set_result(path);
+        }
+    }).detach();
+}
+}  // namespace nemotron_labs
+
 extern "C" int sd_app_request(const char * method, const char * path, const char * body, size_t body_len,
                               char ** out_body, size_t * out_len, const char ** content_type) {
     const std::string m = method;
@@ -2521,6 +2599,40 @@ extern "C" int sd_app_request(const char * method, const char * path, const char
     }
     if (status > 0) {
         // answered
+    } else if (m == "POST" && p == "nemotron") {
+        const std::string  text = body != nullptr ? std::string(body, body_len) : std::string();
+        const nlohmann::json j  = nlohmann::json::parse(text, nullptr, false);
+        if (!j.is_object() || !j.contains("prompt") || !j["prompt"].is_string() ||
+            j["prompt"].get<std::string>().empty()) {
+            out    = error_json("the body must be {\"prompt\": \"...\", \"seed\": 42}");
+            status = 400;
+        } else if (::access(nemotron_labs::kGguf, R_OK) != 0) {
+            out = error_json(std::string("the Nemotron GGUF is not at ") + nemotron_labs::kGguf);
+            status = 400;
+        } else {
+            bool        start = false;
+            std::string why;
+            {
+                std::lock_guard<std::mutex> lock(nemotron_labs::mu);
+                if (nemotron_labs::busy) {
+                    why = "a Nemotron job is running";
+                } else {
+                    start = true;
+                }
+            }
+            if (!start) {
+                out    = error_json(why, "conflict");
+                status = 409;
+            } else {
+                const uint32_t seed = j.value("seed", (uint32_t)std::time(nullptr));
+                nemotron_labs::start(j["prompt"].get<std::string>(), seed);
+                out    = nemotron_labs::json();
+                status = 202;
+            }
+        }
+    } else if (m == "GET" && p == "nemotron") {
+        out    = nemotron_labs::json();
+        status = 200;
     } else if (m == "GET" && p == "models/files") {
         out    = model_files_json(models_dir());
         status = 200;
