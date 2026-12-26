@@ -134,7 +134,9 @@ bool decode_png(const std::string & safetensors, const std::vector<int32_t> & co
     const int64_t D = 1024, MLP = 2752, FFN = 3072;
 
     Weights w;
+    nlog("decode: open %s", safetensors.c_str());
     if (!read_weights_header(safetensors, w, err)) return false;
+    nlog("decode: header ok, %d tensors %.1f MB", w.count, w.total / 1e6);
 
     Graph g;
     // ---- weights ----
@@ -176,6 +178,7 @@ bool decode_png(const std::string & safetensors, const std::vector<int32_t> & co
         }
     }
 
+    nlog("decode: weights loaded");
     // ---- cos/sin [64, 16*N] and the rotate_half_2d permutation P [64,64] ----
     std::vector<float> cosb((size_t)HD * HEADS * N), sinb((size_t)HD * HEADS * N);
     {
@@ -322,11 +325,13 @@ bool decode_png(const std::string & safetensors, const std::vector<int32_t> & co
         memcpy(t_sin->data, sinb.data(), sinb.size() * 4);
         memcpy(t_P->data, Pmat.data(), Pmat.size() * 4);
 
+        nlog("decode: graph compute start");
         if (ggml_backend_graph_compute(g.backend, gf) != GGML_STATUS_SUCCESS) {
             err = "decoder compute failed";
             return false;
         }
 
+        nlog("decode: graph computed");
         const float * od = (const float *)out->data;
         if (out->ne[0] != 768 || out->ne[1] != N) {
             err = "decoder output shape";

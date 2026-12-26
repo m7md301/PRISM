@@ -20,6 +20,10 @@
 
 namespace nemotron {
 
+// One line to /data/PS5SD/nemotron.log (the Labs job's progress trail; the app
+// has no other console for the AR thread).
+void nlog(const char * fmt, ...) __attribute__((format(printf, 1, 2)));
+
 struct TokenResult {
     bool ok = false;
     std::string error;

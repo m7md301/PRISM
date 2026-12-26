@@ -6,9 +6,21 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdarg>
 #include <cstdio>
 
 namespace nemotron {
+
+void nlog(const char * fmt, ...) {
+    FILE * f = fopen("/data/PS5SD/nemotron.log", "a");
+    if (f == nullptr) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fputc('\n', f);
+    fclose(f);
+}
 
 namespace {
 
@@ -33,13 +45,16 @@ const char *k_system =
 TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_t seed) {
     TokenResult r;
     const auto t0 = std::chrono::steady_clock::now();
+    nlog("generate: start %s (prompt %zu chars, seed %u)", gguf.c_str(), prompt.size(), seed);
     llama_backend_init();
+    nlog("generate: llama_backend_init done");
 
     llama_model_params mp = llama_model_default_params();
     mp.n_gpu_layers = 999;
     mp.moe_stream   = true;  // routed experts stay on disk; the cache (below) reads them
 
     llama_model * model = llama_model_load_from_file(gguf.c_str(), mp);
+    nlog("generate: llama_model_load_from_file -> %p", (const void *)model);
     if (model == nullptr) {
         r.error = "cannot load " + gguf;
         llama_backend_free();
@@ -56,6 +71,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     cp.moe_cache_size = k_moe_cache;
 
     llama_context * ctx = llama_init_from_model(model, cp);
+    nlog("generate: llama_init_from_model -> %p", (const void *)ctx);
     if (ctx == nullptr) {
         r.error = "llama_init_from_model failed (context of " + std::to_string(k_ctx) + ", cache of " +
                   std::to_string(k_moe_cache >> 20) + " MiB)";
@@ -90,6 +106,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
         return r;
     }
     ids.resize((size_t)n);
+    nlog("generate: tokenized prompt n=%d", n);
 
     bool failed = false;
     llama_batch batch = llama_batch_init(k_batch, 0, 1);
@@ -109,6 +126,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
         }
         off += k;
     }
+    nlog("generate: prompt decode %s", failed ? "FAILED" : "ok");
 
     if (!failed) {
         llama_sampler * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
@@ -121,6 +139,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
         for (int i = 0; i < k_max_new; i++) {
             const llama_token tok = llama_sampler_sample(smpl, ctx, -1);
             r.tokens.push_back(tok);
+            if ((i & 63) == 0) nlog("generate: token %d (%d)", i, (int)tok);
             if (tok == k_img_end) {
                 break;
             }
@@ -152,6 +171,8 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
 
     const auto t1 = std::chrono::steady_clock::now();
     r.seconds = std::chrono::duration<double>(t1 - t0).count();
+    nlog("generate: loop done %zu tokens in %.1f s%s%s", r.tokens.size(), r.seconds,
+         r.error.empty() ? "" : ", error: ", r.error.c_str());
     if (failed) {
         return r;
     }
