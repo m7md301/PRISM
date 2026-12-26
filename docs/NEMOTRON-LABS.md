@@ -117,3 +117,19 @@ Vulkan, ≤ 90 s on CPU. Host prototype first, checked against the torch referen
 
 Order of work: M1 first (self-contained, testable on the host against the saved
 grid in `stage0/eval_iq2xxs/01_cat.json`), then M2 (the largest), M3, M4.
+
+
+## Status (2026-12-26 evening)
+
+- **M1 done**: `tools/nemotron-stage0/l24sq_ggml/` — full ggml decoder graph,
+  matches the torch reference bit-for-bit in uint8 (CI `nemotron-decoder`: 512/512
+  samples, max diff 0). ~81 s fp32 on the VPS CPU, 2.8 GB peak.
+- **M2 approach settled: embed llama.cpp** (PS5LM's tree: upstream d2bceda3 + its
+  PS5/APR/moe-stream patches) as a second ggml inside the PRISM title, rather than
+  porting NemotronH into sdcpp. Symbol collision solved by renaming every defined
+  symbol of llama.cpp's static archives with an `lcx_` prefix
+  (`tools/nemotron-stage0/llama-embed/`), verified on the host: one binary calling
+  sdcpp's `ggml_init` and llama's backend init runs.
+- **Still to do**: wire the llama.cpp PS5 (Vulkan) build into PRISM's CI; write the
+  AR driver (llama_model/context + sampler, image protocol) and hook the M1 decoder;
+  PRISM API + web UI (Labs card); console test; 2.2.0 "Nemotron Labs" release.
