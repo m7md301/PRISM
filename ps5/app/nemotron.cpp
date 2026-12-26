@@ -132,6 +132,10 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     text += "<|im_end|>\n<|im_start|>user\nGenerate a 1024x1024 image.\n\n";
     text += prompt;
     text += "<|im_end|>\n<|im_start|>assistant\n<think></think>";
+    // NVIDIA's infer.py prefills the image header ("to prevent size-header
+    // errors"): <|img_start|>height=H width=W<|vis_row|>, so the model's first
+    // token is already the first visual code of row 0.
+    text += "<|img_start|>height=1024 width=1024<|vis_row|>";
 
     std::vector<llama_token> ids(text.size() + 32);
     int n = llama_tokenize(vocab, text.c_str(), (int32_t)text.size(), ids.data(), (int32_t)ids.size(), false, true);
@@ -218,51 +222,53 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
         return r;
     }
 
-    // Grid from the tokens (the size header the model writes is informational).
+    // Grid from the tokens. The header is the prefilled one (see above); the
+    // model starts at row 0 and ends with <|img_end|>. A model that re-writes
+    // its own header anyway is tolerated: skip to its <|vis_row|>.
     const auto &tk = r.tokens;
-    int s = -1, e = -1;
-    for (int i = 0; i < (int)tk.size(); i++) {
-        if (tk[i] == k_img_start) {
-            s = i;
+    std::vector<int> widths;
+    int  cur      = 0;
+    bool closed   = false;
+    bool skipping = false;  // seen <|img_start|> again, skipping its header
+    for (size_t i = 0; i < tk.size(); i++) {
+        const int32_t t = tk[i];
+        if (t == k_img_start) {
+            skipping = true;
+            continue;
+        }
+        if (skipping) {
+            if (t == k_vis_row) {
+                skipping = false;
+                widths.push_back(cur);
+                cur = 0;
+            }
+            continue;
+        }
+        if (t == k_img_end) {
+            closed = true;
             break;
         }
-    }
-    if (s >= 0) {
-        for (int i = s + 1; i < (int)tk.size(); i++) {
-            if (tk[i] == k_img_end) {
-                e = i;
-                break;
-            }
-        }
-    }
-    if (s < 0 || e < 0) {
-        r.error = "no complete image block in " + std::to_string(tk.size()) + " tokens";
-        return r;
-    }
-
-    std::vector<int> widths;
-    int cur = 0;
-    bool in_rows = false;
-    for (int i = s + 1; i < e; i++) {
-        const int32_t t = tk[i];
         if (t == k_vis_row) {
-            if (in_rows) {
-                widths.push_back(cur);
-            }
+            widths.push_back(cur);
             cur = 0;
-            in_rows = true;
-        } else if (in_rows && t >= k_vis0 && t < k_vis1) {
+            continue;
+        }
+        if (t >= k_vis0 && t < k_vis1) {
             r.codes.push_back(t - k_vis0);
             cur++;
-        } else if (in_rows) {
-            r.error = "non-visual token " + std::to_string(t) + " inside the grid";
-            r.codes.clear();
-            return r;
+            continue;
         }
+        r.error = "non-visual token " + std::to_string(t) + " inside the grid at " + std::to_string(i);
+        r.codes.clear();
+        nlog("parse: %s", r.error.c_str());
+        return r;
     }
-    if (in_rows) {
-        widths.push_back(cur);
+    if (!closed || skipping) {
+        r.error = "no <|img_end|> in " + std::to_string(tk.size()) + " tokens";
+        nlog("parse: %s", r.error.c_str());
+        return r;
     }
+    widths.push_back(cur);
     if (widths.empty()) {
         r.error = "no rows in the image block";
         return r;
@@ -271,6 +277,9 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     r.gw = widths[0];
     for (int w : widths) {
         if (w != r.gw || w <= 0) {
+            std::string ws;
+            for (int x : widths) ws += std::to_string(x) + " ";
+            nlog("parse: ragged grid rows: %s", ws.c_str());
             r.error = "ragged grid rows";
             r.codes.clear();
             return r;
