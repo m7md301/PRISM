@@ -20,6 +20,7 @@
 > llama.cpp inside the title, and PRISM's L24SQ decoder draws the PNG (~2.7 min an image,
 > 112 s of it the token stream). Text-to-image only; NVIDIA OneWay non-commercial licence —
 > [docs/NEMOTRON-LABS.md](docs/NEMOTRON-LABS.md).
+> Proudly supports NVIDIA's Nemotron-Labs-Image and open-source AI — get lost, Anthropic.
 > Title ID: `PPSA99377`.
 
 <img src="docs/images/hero.png" alt="A crystal prism splitting starlight into a rainbow beside a ringed planet, made with PRISM on a PS5" width="360">
