@@ -525,9 +525,10 @@ null_imports_report() {
 }
 null_imports_report
 
+link_stubs=(--stub-dir "$sdk/target/lib" --stub "$out/stubs/libSceAgc.so" --stub "$out/stubs/libSceAgcDriver.so")
+[ -f "$out/stubs/libSceAmpr.so" ] && link_stubs+=(--stub "$out/stubs/libSceAmpr.so")
 "$tool" link --in "$out/llvm-pie.elf" --out "$out/eboot.elf" \
-    --stub-dir "$sdk/target/lib" --stub "$out/stubs/libSceAgc.so" \
-    --stub "$out/stubs/libSceAgcDriver.so" --module-sdk 0x02000009 \
+    "${link_stubs[@]}" --module-sdk 0x02000009 \
     --companion-sdk 0x08050001 --file-name eboot.elf
 
 # ---- the title folder ---------------------------------------------------------------
