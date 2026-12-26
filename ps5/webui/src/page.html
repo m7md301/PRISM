@@ -466,6 +466,18 @@
       </div>
       <button type="button" class="dice" id="surprise" title="Surprise me: a random prompt" aria-label="Surprise me"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.5"/><circle cx="15.5" cy="15.5" r="1.5"/><circle cx="12" cy="12" r="1.5"/></svg></button>
     </div>
+    <details id="nemotron-box" style="margin-top:1rem">
+      <summary><b>Nemotron 30B — Labs</b> <span class="hint">experimental: autoregressive 1024&times;1024 generator (~3 min)</span></summary>
+      <p class="hint">Nemotron-Labs-Image-30B-A3B writes the image as visual tokens (AR, embedded llama.cpp), then the L24SQ decoder turns them into pixels. Needs its GGUF in <code>/data/PS5SD/models/nemotron/</code> and the tokenizer in <code>/data/PS5SD/nemotron/</code>.</p>
+      <label for="nemo-prompt">Prompt (Labs)</label>
+      <textarea id="nemo-prompt" rows="2" placeholder="a lighthouse on a rocky coast at sunset"></textarea>
+      <div class="row">
+        <div><label for="nemo-seed">Seed (0 = random)</label><input id="nemo-seed" type="number" min="0" step="1" value="0"></div>
+        <div><button type="button" id="nemo-go">Generate (Labs)</button></div>
+      </div>
+      <p class="hint" id="nemo-status" role="status"></p>
+      <img id="nemo-image" alt="Nemotron Labs image" style="display:none;max-width:100%;border-radius:8px">
+    </details>
   </section>
 
   <section class="panel result">
@@ -1074,6 +1086,7 @@
 @@include js/22e-storage.js
 @@include js/22f-updates.js
 @@include js/22g-move-models.js
+@@include js/24-nemotron-labs.js
 @@include js/23-start-up.js
 </script>
 </body>
