@@ -11,15 +11,45 @@
 
 namespace nemotron {
 
-void nlog(const char * fmt, ...) {
-    FILE * f = fopen("/data/PS5SD/nemotron.log", "a");
+namespace {
+
+std::chrono::steady_clock::time_point g_born = std::chrono::steady_clock::now();
+
+// The trail file stays open: one fopen per line was fine on the VPS, but this
+// runs on the console next to sdcpp's log flood. One line, flushed, is cheap.
+FILE * log_file() {
+    static FILE * f = []() {
+        FILE * p = fopen("/data/PS5SD/nemotron.log", "a");
+        if (p != nullptr) setvbuf(p, nullptr, _IOLBF, 0);
+        return p;
+    }();
+    return f;
+}
+
+double since_born() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - g_born).count();
+}
+
+// llama.cpp's own log, minus the debug floods (the token-attribute pass prints
+// hundreds of lines per model and each one is a write to the console's disk).
+void llama_log_bridge(ggml_log_level level, const char * text, void * /*ud*/) {
+    if (level == GGML_LOG_LEVEL_DEBUG) return;
+    FILE * f = log_file();
     if (f == nullptr) return;
+    fprintf(f, "[%8.2f] llama: %s", since_born(), text);
+}
+
+}  // namespace
+
+void nlog(const char * fmt, ...) {
+    FILE * f = log_file();
+    if (f == nullptr) return;
+    fprintf(f, "[%8.2f] ", since_born());
     va_list ap;
     va_start(ap, fmt);
     vfprintf(f, fmt, ap);
     va_end(ap);
     fputc('\n', f);
-    fclose(f);
 }
 
 namespace {
@@ -46,6 +76,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     TokenResult r;
     const auto t0 = std::chrono::steady_clock::now();
     nlog("generate: start %s (prompt %zu chars, seed %u)", gguf.c_str(), prompt.size(), seed);
+    llama_log_set(llama_log_bridge, nullptr);
     llama_backend_init();
     nlog("generate: llama_backend_init done");
 

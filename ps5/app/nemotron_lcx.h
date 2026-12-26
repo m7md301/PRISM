@@ -5,6 +5,7 @@
 // then call the API by its usual names.
 #pragma once
 
+#define llama_log_set                      lcx_llama_log_set
 #define llama_backend_init                 lcx_llama_backend_init
 #define llama_backend_free                 lcx_llama_backend_free
 #define llama_model_default_params         lcx_llama_model_default_params
