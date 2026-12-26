@@ -1,0 +1,119 @@
+# Nemotron-Labs-Image inside PRISM (Labs) — design
+
+Status: design, 2026-12-26. Written after the Stage 0 probe (see
+`projects/prism-nemotron-spike/REPORT.md` and `PLAN.md` in the workspace).
+
+Goal: one title. PRISM generates images with diffusion models today; this adds a
+second kind of generator, NVIDIA's `Nemotron-Labs-Image-30B-A3B` (autoregressive,
+"pixels as tokens"), behind a **Labs** card in Create. No second app, no host box.
+
+## What the probe already proved (numbers on the console, 2026-12-26)
+
+| Step | Where | Result |
+|---|---|---|
+| Model load (GGUF, mmap) | PS5, llama.cpp Vulkan fork, `--moe-stream --moe-cache-mib 6000` | 9.2 s (IQ2_XXS) / 11.9 s (IQ4_NL) |
+| AR: 1024×1024 = 4,176 tokens | same | 86–127 s, 33–50 tok/s (IQ2_XXS) |
+| L24SQ decode: 4,096 codes | VPS CPU, fp32 | 50–75 s |
+| AR with IQ4_NL (19.6 GB) | same settings | 3.15 tok/s → ~22 min per image: not usable |
+| Frame quality (IQ2_XXS, 6 prompts) | — | photoreal/portrait/product/watercolour strong; small text glitches (2 of 6) |
+
+Protocol (works out of the box with the padded GGUF, no grammar, no logit bias):
+`<|img_start|>` 131072 → `height=H width=W` → `<|vis_row|>` 131074 before every row
+of W/16 codes (ids 131075..327634, code = id−131075) → `<|img_end|>` 131073.
+The model rewrites the size header to its own choice (a 512² request came back as
+`height=1024 width=1024`, 64 columns) — always read the grid from the tokens.
+Sampling: temp 0.9, top-p 1.0, top-k off, no CFG. Prompt: Nemotron-3 chat template,
+thinking off, system prompt = the upstream one, user line
+`Generate a WxH image.\n\n<prompt>`.
+
+Decoder: `Nemotron-Labs-Image-Tokenizer/` (nvidia/Nemotron-Labs-Image-30B-A3B) holds
+`decoder.*` (24 ViT blocks, width 1024, 16 heads, 2-D split-half RoPE, SwiGLU,
+tanh ffn 1024→3072, conv_out 3072→768), `post_quant_embed` (24→1024) and the
+codebook `quantize.embedding.weight` (196,560×24). 309 M params, 1.33 GB fp32 →
+0.62 GB bf16. Input per token = L2-normalised codebook row. Output is a
+`[3,H,W]` tensor in [−1,1]; patch layout `(hh ww) (c sh sw)` → pixel shuffle.
+The encoder half (1.2 GB) is never needed for generation.
+
+## Pieces to build in PRISM
+
+### 1. NemotronH runtime (AR) — the big one
+
+sdcpp's `src/model/te/llm.hpp` already has a GGUF LLM builder with several
+architectures (Qwen 2.5-VL, Qwen 3/3.5, Gemma 3/4, GPT-OSS-20B, LLADA2-MoE,
+Bailing-MoE) and patches 0092+ add `llm_generate.cpp` (sampling loop, untied
+heads). NemotronH is a new `LLMArch::NEMOTRON_H_MOE` there:
+
+- 52 layers, hybrid pattern `M E M E M * …` = 23 Mamba-2, 23 MoE, 6 attention.
+- attention: 32 heads / 2 KV heads, head_dim 128, NoPE (no RoPE to apply).
+- Mamba-2: 64 heads × 64 (inner 4096), d_state 128, groups 8, conv k=4, dt rank 64,
+  gated group RMSNorm; ggml already has `ggml_ssm_conv` and `ggml_ssm_scan`
+  (checked in the pinned ggml d803c238) — same ops llama.cpp's `nemotron-h.cpp`
+  uses. Needs per-layer conv state + SSM state kept across tokens (K/V-cache
+  analogue) — llm_generate must carry it.
+- MoE: 128 experts, top-6, sigmoid router + `e_score_correction_bias`, weights
+  normalised then ×2.5, expert width 1,856, ReLU², one shared expert.
+- vocab 327,680 rows = 131,072 text + 3 framing + 196,560 vision + 45 pad.
+  Sampling for image mode is restricted to 131,075..327,634 with a forced
+  `<|vis_row|>` every row (see protocol above). The chat template is the
+  Nemotron-3-Nano one; PRISM's tokenizer already loads BPE + added tokens.
+- GGUF tensor names follow llama.cpp's `nemotron_h_moe` conversion
+  (`blk.N.ssm_*`, `blk.N.ffn_*_exps`, `blk.N.attn_*`, `…shexp`), so the loader can be
+  written against a known name table.
+
+### 2. Expert streaming
+
+The AR model (11.3–19.6 GB) does not fit the 11.4 GiB pool: dense part (Q4_K/Q8_0)
++ embed/head stay resident, routed experts stream from the GGUF per token
+(llama.cpp fork: `--moe-stream`, 6 GB LRU cache → 33–50 tok/s). PRISM needs the
+same: an expert LRU in the loader, `ggml_mul_mat` on a gathered expert row per
+top-6 index, and the `model_manager_prefetch`/`device_residency_manager` hooks
+already present in sdcpp for diffusion MoE. The probe says Q4 (19.6 GB) drops to
+3.15 tok/s at 6 GB cache — so support IQ2_XXS first, and only expose bigger quants
+as "quality (slow)" if the cache policy can be improved.
+
+### 3. L24SQ decoder
+
+A small ggml graph, independent of the LLM:
+
+```
+codes[N] → codebook rows → L2 norm → post_quant_embed(24→1024)
+for each of 24 blocks:
+  x += attn(rmsnorm(x))      # 16 heads × 64, full attention (non-causal), 2-D RoPE
+  x += mlp(rmsnorm(x))       # SwiGLU 1024→2752
+x = rmsnorm(x) → Linear(1024→3072) → tanh → Linear(3072→768)
+pixel-shuffle (hh ww) (c 16 16) → [3, H, W] → clamp [−1,1] → (x+1)/2 → PNG
+```
+
+The 2-D split-half RoPE is the only non-standard piece: `cos/sin` come from
+`h_pos`/`w_pos` and `rotate_half_2d` rotates each 32-wide half by 16. Both can be
+precomputed per grid as `[N, 64]` tensors; the rotation is a signed permutation of
+the 64 head columns, so `q' = q·cos + (q·P)·sin` with a fixed 64×64 P matrix —
+two `ggml_mul_mat` per q/k per block, negligible cost.
+Weights: decoder is bf16 0.62 GB. Runs on the same backend as the graph (Vulkan on
+the console, or CPU while the AR weights still own the pool). Target: ≤ 15 s on
+Vulkan, ≤ 90 s on CPU. Host prototype first, checked against the torch reference
+(max abs diff on the probe grid).
+
+### 4. UI / server
+
+- Create tab: a "Nemotron 30B — Labs" card (prompt, seed; size is the model's
+  own — 1024×1024 today). Progress: AR token count, then "decoding".
+- Job events over the existing `/ps5sd/v1/events` stream; the result is a normal
+  gallery PNG (stored like diffusion output, same presets/download flow).
+- API parity: `POST /ps5sd/v1/txt_gen` is for text; the new endpoint can be
+  `POST /ps5sd/v1/nemotron` (prompt, seed) and a `job` kind.
+- Licence: NVIDIA OneWay, non-commercial → Labs only, keep the notice in the
+  model card and README.
+
+## Milestones
+
+- **M0 — done** (probe): protocol + torch decode, numbers above.
+- **M1 — L24SQ decoder in ggml (host)**: matches torch on the probe grid; 600–900 LOC.
+- **M2 — NemotronH forward in sdcpp** (`LLMArch::NEMOTRON_H_MOE`): logits match
+  llama.cpp at the same tokens (compare top-1 + logits on a text prompt).
+- **M3 — streaming + image protocol**: 1024² end to end on the console,
+  ≤ 2 min AR + ≤ 20 s decode; four prompts checked.
+- **M4 — server/UI, release 2.2.0 "Nemotron Labs"**.
+
+Order of work: M1 first (self-contained, testable on the host against the saved
+grid in `stage0/eval_iq2xxs/01_cat.json`), then M2 (the largest), M3, M4.
