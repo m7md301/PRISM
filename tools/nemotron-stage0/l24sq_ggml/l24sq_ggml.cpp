@@ -187,7 +187,7 @@ int main(int argc, char** argv) {
     struct ggml_tensor* out = ggml_add(gctx, ggml_mul_mat(gctx, T.at("decoder.conv_out.weight"), f), T.at("decoder.conv_out.bias"));  // [768, N]
 
     struct ggml_cgraph* gf = ggml_new_graph_custom(gctx, 2048, false);
-    gf = ggml_build_forward_expand(gf, out);
+    ggml_build_forward_expand(gf, out);
 
     // backend + gallocr
     ggml_backend_t backend = ggml_backend_cpu_init();

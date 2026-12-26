@@ -1,0 +1,39 @@
+name: nemotron-decoder
+
+on:
+  push:
+    paths:
+      - 'tools/nemotron-stage0/l24sq_ggml/**'
+      - '.github/workflows/nemotron-decoder.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  decoder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: ggml (pinned commit from stable-diffusion.cpp)
+        run: |
+          mkdir ggml-src && cd ggml-src && git init -q .
+          git remote add origin https://github.com/ggml-org/ggml.git
+          git fetch --depth 1 origin d803c238f67915fb825a9aa4df27b99356d51597
+          git checkout -q FETCH_HEAD
+      - name: build ggml
+        run: |
+          cmake -S ggml-src -B ggml-build -DGGML_BUILD_TESTS=OFF -DGGML_BUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build ggml-build -j 4
+      - name: build decoder
+        run: |
+          g++ -O2 -std=c++17 -I ggml-src/include tools/nemotron-stage0/l24sq_ggml/l24sq_ggml.cpp \
+            -o /tmp/l24sq_ggml -L ggml-build/src -lggml -lggml-base -lggml-cpu \
+            -Wl,-rpath,$PWD/ggml-build/src -lpthread -lm
+      - name: fetch decoder weights (1.35 GB)
+        run: |
+          cd tools/nemotron-stage0/l24sq_ggml
+          python3 fetch_weights.py /tmp/weights.bin /tmp/weights.txt
+      - name: decode saved grid and compare with the torch reference
+        run: python3 tools/nemotron-stage0/l24sq_ggml/test/compare.py /tmp/l24sq_ggml /tmp/weights.bin /tmp/weights.txt
