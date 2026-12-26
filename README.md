@@ -17,6 +17,8 @@
 > finds at 512 px with the prompt; the Create tab's "Fix faces" group turns that pass off.
 > Title ID: `PPSA99377`.
 
+<img src="docs/images/hero.png" alt="A crystal prism splitting starlight into a rainbow beside a ringed planet, made with PRISM on a PS5" width="360">
+
 stable-diffusion.cpp on the PS5 GPU — a native title running ggml-vulkan on RADV, with an
 OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 
@@ -29,13 +31,13 @@ OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 >
 > Roadmap: [ROADMAP.md](ROADMAP.md).
 
-## Milestone: the first image made on a PS5
+## Milestone: the first image made with PRISM
 
-<img src="docs/images/first-image.png" alt="An astronaut riding a horse above the Earth, generated on a PS5" width="384">
+<img src="docs/images/first-image.png" alt="A pile of golden-brown potatoes on a rustic wooden table: the first image made with PRISM" width="384">
 
-2026-10-19, FW 13.00: `a photograph of an astronaut riding a horse`, SDXS (Q8_0), 512x512, one step,
-seed 42, on the console's GPU through ggml-vulkan and RADV, in 2.6 s. Measurements in
-[docs/CONSOLE.md](docs/CONSOLE.md).
+2026-12-26: `a pile of golden-brown potatoes with rough, earthy skins rests on a rustic wooden table`,
+MOSS-Image 4-step (Q4_0), 1024x1024, 4 steps, CFG 1, seed 1222694739, on the console's GPU through
+ggml-vulkan and RADV, in 31.9 s. Measurements in [docs/CONSOLE.md](docs/CONSOLE.md).
 
 ## The web UI
 
@@ -49,6 +51,11 @@ done signal, the TV and the API key, and **Help** explains the rest.
 <img src="docs/images/webui-pc-create.jpg" alt="The Create tab on a PC: the settings on the left, a finished image on the right" width="720">
 
 <img src="docs/images/webui-phone-create.jpg" alt="The Create tab on a phone" width="236"> <img src="docs/images/webui-phone-get-more.jpg" alt="The Models tab on a phone: the catalog under Get more" width="236"> <img src="docs/images/webui-phone-gallery.jpg" alt="The gallery on a phone, filtered by images and videos" width="236">
+
+<img src="docs/images/adetailer-portrait.png" alt="A close-up portrait of a woman, made on a PS5 with PRISM and its Fix faces pass" width="360">
+
+**Fix faces (ADetailer).** A YOLOv8 face detector (`face_yolov8n.safetensors` in `/data/PS5SD/adetailer`)
+runs after the image and redraws each face it finds at 512 px with the prompt.
 
 ## The TV
 
@@ -121,22 +128,8 @@ See [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Credits
 
-- [PS5SD](https://github.com/Darkatek7/PS5SD) by Darkatek7 and its contributors (GPL-3.0) — the base PRISM began from.
-- [PS5LM](https://github.com/cobanov/PS5LM) by cobanov.
-- [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) by leejet, and
-  [ggml](https://github.com/ggml-org/ggml).
-- [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan) and
-  [PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa) by mihawk-99 — the Vulkan driver stack.
-- [Machete PS5SD](https://github.com/VenezuelanBiggie24/Machete-PS5SD-IMG-and-VID) by VenezuelanBiggie24 — the
-  console address and QR code on the TV come from its version.
-- [QR Code generator library](https://github.com/nayuki/QR-Code-generator) by Project Nayuki (MIT),
-  `ps5/app/qrcodegen.{hpp,cpp}`, unchanged from commit 3c6d0b3.
-- [libwebp](https://chromium.googlesource.com/webm/libwebp) and
-  [libwebm](https://chromium.googlesource.com/webm/libwebm) by Google (BSD-3-Clause), through
-  stable-diffusion.cpp's submodules: the WebM videos. Their licences are in the title's `licenses` folder.
-- [ps5-exporter](https://github.com/Marice/ps5-exporter) by Marice (GPL-3.0), the release 0.2.0 ELF
-  unchanged, in the title as `payloads/ps5-exporter.elf`: the temperature, power and fan readings.
-- ps5-homebrew-ui by blackbearreloaded (GPL-3.0). The original repository is gone; the submodule uses the copy at [Phononenom/ps5-homebrew-ui](https://github.com/Phononenom/ps5-homebrew-ui), pinned at the same commit.
+See [CREDITS](CREDITS): the original PS5SD by Darkatek7 and its contributors, and every
+third-party component PRISM stands on.
 
 ## License
 

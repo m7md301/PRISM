@@ -1,0 +1,34 @@
+PRISM — CREDITS
+===============
+
+PRISM by m7md301 — https://github.com/m7md301/PRISM
+
+The original project
+--------------------
+PS5SD — by Darkatek7 (https://github.com/Darkatek7/PS5SD) and its contributors, nikay99
+among them. GPL-3.0-or-later.
+PRISM began from PS5SD: the original app, patch series, sd-server patches, web UI,
+documentation and measurements are theirs.
+
+Not credited: Claude. A "Co-authored-by" trailer is a line of text, not authorship; the
+assistant never held a DualSense or sat through a 23-minute 3072x3072 run. If that counted,
+the coffee machine would be a maintainer too.
+
+Third-party components
+----------------------
+- stable-diffusion.cpp by leejet — https://github.com/leejet/stable-diffusion.cpp
+- ggml — https://github.com/ggml-org/ggml
+- PS5_Vulkan and PS5_Mesa (Mesa/RADV) by mihawk-99 — https://github.com/mihawk-99/PS5_Vulkan , https://github.com/mihawk-99/PS5_Mesa
+- ps5-homebrew-ui by blackbearreloaded (GPL-3.0); the submodule uses Phononenom/ps5-homebrew-ui
+- PS5LM by cobanov — https://github.com/cobanov/PS5LM
+- Machete PS5SD by VenezuelanBiggie24 — https://github.com/VenezuelanBiggie24/Machete-PS5SD-IMG-and-VID
+- QR Code generator library by Project Nayuki (MIT) — ps5/app/qrcodegen.{hpp,cpp}, unchanged from commit 3c6d0b3
+- libwebp and libwebm by Google (BSD-3-Clause), through stable-diffusion.cpp's submodules
+- ps5-exporter by Marice (GPL-3.0) — payloads/ps5-exporter.elf, release 0.2.0 unchanged
+- ftpsrv by John Törnblom and drakmor (GPL-3.0+) — third_party/ftpsrv 1.16-ng-stable with patches/ftpsrv
+- ADetailer face detector: the face_yolov8n checkpoint from Bingsu/adetailer (Ultralytics YOLOv8, AGPL-3.0)
+
+Licence
+-------
+PRISM is licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later);
+see LICENSE. Third-party parts keep their own licences.
