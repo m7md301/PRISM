@@ -25,20 +25,20 @@ using hui::gfx::DrawList;
 using hui::gfx::Rect;
 using State = AppStatus::State;
 
-// ---- the design language (after the kit's Pulse dashboard) --------------------
+// ---- the design language: PRISM's Cosmic Deep Space ------------------------------------
 
-const Color kInk       = Color::rgb(0xe9eefc);
+const Color kInk       = Color::rgb(0xf3f0ff);
 const Color kClear     = Color::rgb(0x000000, 0.0f);
 const Color kBlack     = Color::rgb(0x000000);
-const Color kPanelTop  = Color::rgb(0x171f33);
-const Color kPanelBot  = Color::rgb(0x0e1424);
-const Color kWell      = Color::rgb(0x070b16);
-const Color kCyan      = Color::rgb(0x4fe0ff);
-const Color kLime      = Color::rgb(0xb8f26b);
-const Color kAmber     = Color::rgb(0xffc24a);
-const Color kRose      = Color::rgb(0xff6f9c);
-const Color kViolet    = Color::rgb(0xb48cff);
-const Color kSteel     = Color::rgb(0x8d9ab8);
+const Color kPanelTop  = Color::rgb(0x1d1540);
+const Color kPanelBot  = Color::rgb(0x120c28);
+const Color kWell      = Color::rgb(0x0c081e);
+const Color kCyan      = Color::rgb(0xa48bff);
+const Color kLime      = Color::rgb(0x3ddc97);
+const Color kAmber     = Color::rgb(0xffd166);
+const Color kRose      = Color::rgb(0xff6b8a);
+const Color kViolet    = Color::rgb(0xc9b8ff);
+const Color kSteel     = Color::rgb(0xa99fd0);
 
 constexpr float kMuted = 0.62f;  // alpha of secondary text
 constexpr float kFaint = 0.38f;  // alpha of tertiary text and empty states
@@ -122,13 +122,13 @@ Rect contain(const Rect & area, int w, int h) {
 
 hui::ui::Theme make_theme() {
     hui::ui::Theme t = hui::ui::default_theme();
-    t.id             = "ps5sd";
+    t.id             = "prism";
     t.name           = "PRISM";
     t.family         = "Night tiles";
     t.summary        = "The kit's Pulse dashboard language";
-    t.page           = Color::rgb(0x0a0e1a);
-    t.surface        = Color::rgb(0x131a2c);
-    t.surface_high   = Color::rgb(0x202a45);
+    t.page           = Color::rgb(0x06040f);
+    t.surface        = Color::rgb(0x120c28);
+    t.surface_high   = Color::rgb(0x2a2060);
     t.text           = kInk;
     t.text_muted     = with_a(kInk, kMuted);
     t.primary        = kCyan;
@@ -206,9 +206,9 @@ bool Dashboard::load(hui::gfx::Renderer & renderer, const std::string & font_pat
 
     theme_ = make_theme();
     backdrop_.mode      = hui::gfx::BackdropMode::dots;
-    backdrop_.colors[0] = Color::rgb(0x05070f);
-    backdrop_.colors[1] = Color::rgb(0x0b1122);
-    backdrop_.colors[2] = Color::rgb(0x2b3d66);
+    backdrop_.colors[0] = Color::rgb(0x06040f);
+    backdrop_.colors[1] = Color::rgb(0x1a103e);
+    backdrop_.colors[2] = Color::rgb(0x33246b);
 
     state_chip_.style.theme       = theme_;
     state_chip_.style.leading_dot = true;

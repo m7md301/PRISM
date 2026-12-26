@@ -655,6 +655,12 @@
   .pe-field .ex { margin-top: 0.15rem; color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8rem;
     word-break: break-all; }
   #login-key { margin: 0.2rem 0 0.4rem; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .login-box { text-align: center; }
+  .login-box .dlg-title { text-align: center; }
+  .login-box .dlg-body { text-align: center; }
+  .login-logo { width: 4.2rem; height: 4.2rem; margin: 0.1rem auto 0.9rem; border-radius: 1.15rem;
+    background: var(--logo) center / cover no-repeat;
+    box-shadow: 0 0 0 1px var(--sep), 0 0 34px rgba(124, 92, 255, 0.5); }
   code.key { display: block; margin: 0.3rem 0 0.6rem; padding: 0.7rem 0.95rem; color: var(--text); background: var(--field);
     border: 1px solid var(--border); border-radius: 10px; font-family: ui-monospace, Menlo, Consolas, monospace;
     font-size: 1.05rem; word-break: break-all; -webkit-user-select: all; user-select: all; }
