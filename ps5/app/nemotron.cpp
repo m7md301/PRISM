@@ -142,8 +142,10 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     text += "<|im_end|>\n<|im_start|>assistant\n<think></think>";
     // NVIDIA's infer.py prefills the image header ("to prevent size-header
     // errors"): <|img_start|>height=H width=W<|vis_row|>, so the model's first
-    // token is already the first visual code of row 0.
-    text += "<|img_start|>height=1024 width=1024<|vis_row|>";
+    // token is already the first visual code of row 0. The header ids go in by
+    // hand below: in the GGUF the framing tokens are ordinary vocab rows, not
+    // CONTROL tokens, so llama_tokenize(parse_special=true) spells
+    // "<|img_start|>" out as characters instead of the single token 131072.
 
     std::vector<llama_token> ids(text.size() + 32);
     int n = llama_tokenize(vocab, text.c_str(), (int32_t)text.size(), ids.data(), (int32_t)ids.size(), false, true);
@@ -159,7 +161,24 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
         return r;
     }
     ids.resize((size_t)n);
-    nlog("generate: tokenized prompt n=%d", n);
+
+    {
+        const std::string hdr = "height=1024 width=1024";
+        std::vector<llama_token> hids(64);
+        const int hn = llama_tokenize(vocab, hdr.c_str(), (int32_t)hdr.size(), hids.data(), (int32_t)hids.size(), false, true);
+        if (hn <= 0) {
+            r.error = "tokenize size header failed";
+            llama_free(ctx);
+            llama_model_free(model);
+            llama_backend_free();
+            return r;
+        }
+        ids.push_back(k_img_start);
+        ids.insert(ids.end(), hids.begin(), hids.begin() + hn);
+        ids.push_back(k_vis_row);
+        n = (int)ids.size();
+        nlog("generate: tokenized prompt n=%d (image header ids %d, %d text, %d)", n, (int)k_img_start, hn, (int)k_vis_row);
+    }
 
     bool failed = false;
     llama_batch batch = llama_batch_init(k_batch, 0, 1);
@@ -192,7 +211,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
         for (int i = 0; i < k_max_new; i++) {
             const llama_token tok = llama_sampler_sample(smpl, ctx, -1);
             r.tokens.push_back(tok);
-            if ((i & 63) == 0) nlog("generate: token %d (%d)", i, (int)tok);
+            if ((i & 63) == 0 || i < 8) nlog("generate: token %d (%d)", i, (int)tok);
             if (tok == k_img_end) {
                 break;
             }
