@@ -7,3 +7,6 @@
 [submodule "third_party/ftpsrv"]
 	path = third_party/ftpsrv
 	url = https://github.com/drakmor/ftpsrv
+[submodule "third_party/llama.cpp"]
+	path = third_party/llama.cpp
+	url = https://github.com/ggml-org/llama.cpp
