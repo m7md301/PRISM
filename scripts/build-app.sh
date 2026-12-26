@@ -221,6 +221,58 @@ cmake -S "$sd" -B "$out/sd" -G Ninja \
     { tail -30 "$out/sd.configure.log" >&2; exit 1; }
 cmake --build "$out/sd" --target stable-diffusion sd-server-lib
 
+# ---- llama.cpp (PS5LM's patched tree) as a second ggml, symbols renamed lcx_ ----
+# Nemotron-Labs-Image needs llama.cpp's NemotronH runtime (Mamba-2 + MoE, moe-stream
+# from the SSD). It carries its own ggml, so every defined symbol of the archives it
+# builds is renamed with an lcx_ prefix (tools/nemotron-stage0/llama-embed) before the
+# link; the app's nemotron driver calls the lcx_ names. Host prototype only so far:
+# the archives are built and renamed here, not yet linked into the title.
+llama="$root/third_party/llama.cpp"
+llama_out="$out/llama"
+if [ -f "$llama/CMakeLists.txt" ]; then
+    for p in "$root"/patches/llama/*.patch; do
+        [ -e "$p" ] || continue
+        git -C "$llama" apply --reverse --check "$p" 2>/dev/null || git -C "$llama" apply "$p" ||
+            { echo "build-app: patches/llama/$(basename "$p") does not apply" >&2; exit 1; }
+    done
+    llama_flags="$flags -DSUBPROCESS_HAVE_CWD=0"
+    cmake -S "$llama" -B "$llama_out" -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE="$app_src/toolchain.cmake" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_C_FLAGS="$llama_flags -fexceptions" \
+        -DCMAKE_CXX_FLAGS="$llama_flags -fexceptions -fcxx-exceptions -frtti" \
+        -DBUILD_SHARED_LIBS=OFF -DGGML_BACKEND_DL=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=OFF \
+        -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DGGML_AVX512=OFF \
+        -DGGML_OPENMP=OFF -DGGML_CCACHE=OFF -DGGML_VULKAN=ON \
+        -DVulkan_INCLUDE_DIR="$headers/include" -DVulkan_LIBRARY="$archive" \
+        -DVulkan_GLSLC_EXECUTABLE="$(command -v glslc)" -DSPIRV-Headers_DIR="$headers/cmake" \
+        -DMATH_LIBRARY=SceLibcInternal \
+        -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_COMMON=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+        -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_SERVER=OFF \
+        -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF \
+        > "$out/llama.configure.log" 2>&1 ||
+        { tail -30 "$out/llama.configure.log" >&2; exit 1; }
+    cmake --build "$llama_out" --target llama > "$out/llama.build.log" 2>&1 ||
+        { tail -40 "$out/llama.build.log" >&2; exit 1; }
+    larchives=()
+    while IFS= read -r a; do larchives+=("$a"); done < <(find "$llama_out" \
+        \( -name 'libllama.a' -o -name 'libggml.a' -o -name 'libggml-base.a' \
+           -o -name 'libggml-cpu.a' -o -name 'libggml-vulkan.a' \) | sort)
+    [ ${#larchives[@]} -gt 0 ] || { echo "build-app: llama.cpp built no static archives" >&2; exit 1; }
+    "$sdk/bin/llvm-nm" -g --defined-only "${larchives[@]}" 2>/dev/null | awk 'NF>=2 {print $NF}' |
+        sort -u > "$out/llama.defs.txt"
+    awk '{print $1 " lcx_" $1}' "$out/llama.defs.txt" > "$out/llama.renames.txt"
+    mkdir -p "$out/llama-renamed"
+    for a in "${larchives[@]}"; do
+        python3 "$root/tools/nemotron-stage0/llama-embed/ar_rename.py" "$a" \
+            "$out/llama-renamed/$(basename "$a")" "$out/llama.renames.txt" ||
+            { echo "build-app: renaming $(basename "$a") failed" >&2; exit 1; }
+    done
+    echo "build-app: llama.cpp built and renamed: $(printf '%s ' "$(basename -a "${larchives[@]}")")"
+else
+    echo "build-app: no third_party/llama.cpp, skipping the Nemotron runtime" >&2
+fi
+
 # ---- the app's own objects, and the title's start code from PS5_Vulkan ---------
 obj="$out/obj"
 mkdir -p "$obj" "$out/stubs"
