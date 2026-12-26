@@ -143,9 +143,12 @@ grid in `stage0/eval_iq2xxs/01_cat.json`), then M2 (the largest), M3, M4.
      disk) made the model load look like a stall (~2 s a line for 20 minutes). The driver now
      routes llama's log through llama_log_set into /data/PS5SD/nemotron.log and drops DEBUG.
   3. The size header is prefilled — `<|img_start|>height=1024 width=1024<|vis_row|>` after the
-     assistant tag — exactly as NVIDIA's infer.py does ("to prevent size-header errors").
-     Without it the model sometimes wrote a ragged grid (one run) or no `<|img_end|>` in
-     4,352 tokens (another).
+     assistant tag — exactly as NVIDIA's infer.py does ("to prevent size-header errors");
+     its ids are appended by hand (131072, the text `height=1024 width=1024`, 131074)
+     because the GGUF's framing rows are not CONTROL tokens, so `llama_tokenize` spells
+     `<|img_start|>` out as characters. Without the prefill the model sometimes wrote a
+     ragged grid (one run) or no `<|img_end|>` in 4,352 tokens (another); with the header
+     spelled as text it answered `<|im_start|>` instead of a visual token.
 
 - **Limits**: text-to-image only, no image editing. The NVIDIA OneWay **non-commercial**
   licence keeps this a Labs feature. IQ4_NL (19.6 GB) ran at 3.15 tok/s at a 6 GB expert
