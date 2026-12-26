@@ -1,7 +1,8 @@
-# Nemotron-Labs-Image inside PRISM (Labs) — design
+# Nemotron-Labs-Image inside PRISM (Labs)
 
-Status: design, 2026-12-26. Written after the Stage 0 probe (see
-`projects/prism-nemotron-spike/REPORT.md` and `PLAN.md` in the workspace).
+Status: shipped in 2.2.0, 2026-12-26. Design notes written after the Stage 0 probe (see
+`projects/prism-nemotron-spike/REPORT.md` and `PLAN.md` in the workspace); the last
+section has what the console run proved and the three fixes it needed.
 
 Goal: one title. PRISM generates images with diffusion models today; this adds a
 second kind of generator, NVIDIA's `Nemotron-Labs-Image-30B-A3B` (autoregressive,
@@ -119,17 +120,33 @@ Order of work: M1 first (self-contained, testable on the host against the saved
 grid in `stage0/eval_iq2xxs/01_cat.json`), then M2 (the largest), M3, M4.
 
 
-## Status (2026-12-26 evening)
+## Status (2026-12-26 night)
 
-- **M1 done**: `tools/nemotron-stage0/l24sq_ggml/` — full ggml decoder graph,
-  matches the torch reference bit-for-bit in uint8 (CI `nemotron-decoder`: 512/512
-  samples, max diff 0). ~81 s fp32 on the VPS CPU, 2.8 GB peak.
-- **M2 approach settled: embed llama.cpp** (PS5LM's tree: upstream d2bceda3 + its
-  PS5/APR/moe-stream patches) as a second ggml inside the PRISM title, rather than
-  porting NemotronH into sdcpp. Symbol collision solved by renaming every defined
-  symbol of llama.cpp's static archives with an `lcx_` prefix
-  (`tools/nemotron-stage0/llama-embed/`), verified on the host: one binary calling
-  sdcpp's `ggml_init` and llama's backend init runs.
-- **Still to do**: wire the llama.cpp PS5 (Vulkan) build into PRISM's CI; write the
-  AR driver (llama_model/context + sampler, image protocol) and hook the M1 decoder;
-  PRISM API + web UI (Labs card); console test; 2.2.0 "Nemotron Labs" release.
+- **In 2.2.0 "Nemotron Labs"**: one title. PRISM embeds llama.cpp (PS5LM's tree: upstream
+  d2bceda3 + its PS5/APR/moe-stream patches, built for PS5 Vulkan) as a second ggml; every
+  defined symbol of its archives is renamed `lcx_` (tools/nemotron-stage0/llama-embed) so it
+  links beside sdcpp's ggml. The driver is ps5/app/nemotron.cpp; the L24SQ decoder
+  (ps5/app/l24sq_decoder.cpp) runs on the CPU backend of the app's own ggml.
+  API: `POST /ps5sd/v1/app/nemotron {"prompt","seed"}` (GET polls), a "Nemotron 30B — Labs"
+  block in Create; the result is an ordinary gallery PNG in /data/PS5SD/outputs.
+
+- **Console numbers, IQ2_XXS, 1024×1024 (4,096 codes)**: model load ~10 s; AR 112 s for
+  4,175 tokens (≈37 tok/s); L24SQ decode ~50 s on the CPU; **162 s per image** end to end
+  (three runs: 162.2 s, 155.6 s, 164.4 s). A second job in the same process works without a
+  reload (no restart between images). Six seeds/prompts were checked in Stage 0 (all valid).
+
+- **Three fixes the console needed** (all in 2.2.0):
+  1. `llama_model_params` has no `--cpu-moe`: `--moe-stream` on the CLI adds the
+     `llm_ffn_exps_cpu_override` ("\.ffn_(up|down|gate|gate_up)_(ch|)exps" → the CPU buffer
+     type) itself. Without it the load aborts: *found no routed expert tensor in host memory*.
+  2. The llama log at DEBUG (one line per control token, unbuffered write to the console's
+     disk) made the model load look like a stall (~2 s a line for 20 minutes). The driver now
+     routes llama's log through llama_log_set into /data/PS5SD/nemotron.log and drops DEBUG.
+  3. The size header is prefilled — `<|img_start|>height=1024 width=1024<|vis_row|>` after the
+     assistant tag — exactly as NVIDIA's infer.py does ("to prevent size-header errors").
+     Without it the model sometimes wrote a ragged grid (one run) or no `<|img_end|>` in
+     4,352 tokens (another).
+
+- **Limits**: text-to-image only, no image editing. The NVIDIA OneWay **non-commercial**
+  licence keeps this a Labs feature. IQ4_NL (19.6 GB) ran at 3.15 tok/s at a 6 GB expert
+  cache in the probe (≈22 min an image) — not exposed.

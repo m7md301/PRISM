@@ -1367,3 +1367,22 @@ and raises it at once. In Quiet, or 15 s after PS5SD stopped telling it the mode
 the console's own target back and ends. A console target under 70 °C (another payload can leave one, and the
 fan then runs loud) counts as 91 °C: `stock` is 91 and Quiet writes 91 back. The web UI's buttons are in
 Settings, under Fan.
+
+## Labs: Nemotron
+
+NVIDIA's Nemotron-Labs-Image-30B-A3B writes a 1024×1024 image as visual tokens;
+PRISM runs the model with the llama.cpp embedded in the title and decodes the tokens with its
+own L24SQ decoder. One job at a time, in a thread of its own. The model and the tokenizer
+(safetensors) live under `/data/PS5SD/models/nemotron/` and `/data/PS5SD/nemotron/`
+(NVIDIA OneWay non-commercial licence; see [NEMOTRON-LABS.md](NEMOTRON-LABS.md)).
+
+| Route | |
+|---|---|
+| `POST /ps5sd/v1/app/nemotron` | `{"prompt": "...", "seed": 42}` (seed optional) — starts a job; 409 while one runs, 400 for an empty prompt or a missing model |
+| `GET /ps5sd/v1/app/nemotron` | `{"busy": false, "stage": "idle", "tokens": 0, "ar_seconds": 0.0, "total_seconds": 0.0, "image": "", "error": ""}` |
+
+`stage` is `idle`, `ar` (writing tokens), `decode` (the L24SQ decoder), `done` or `error`.
+On `done`, `image` is the gallery path (`/data/PS5SD/outputs/<stamp>.png`; fetch it from the
+gallery like any other image) and `total_seconds` covers load, AR and decode (about 160 s on
+the console with the IQ2_XXS GGUF). A progress trail, with timestamps and the llama.cpp
+messages at INFO and up, is written to `/data/PS5SD/nemotron.log`.

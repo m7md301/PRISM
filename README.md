@@ -15,6 +15,11 @@
 > `http(s)` URLs accepted wherever the API takes a base64 image, and ADetailer: a face
 > detector (`face_yolov8n.safetensors` in `/data/PS5SD/adetailer`) redraws every face it
 > finds at 512 px with the prompt; the Create tab's "Fix faces" group turns that pass off.
+> **2.2.0 adds Labs**: NVIDIA's Nemotron-Labs-Image-30B-A3B (autoregressive, 30B MoE) in the
+> "Nemotron 30B — Labs" block of Create: the model writes 1024×1024 as visual tokens with
+> llama.cpp inside the title, and PRISM's L24SQ decoder draws the PNG (~2.7 min an image,
+> 112 s of it the token stream). Text-to-image only; NVIDIA OneWay non-commercial licence —
+> [docs/NEMOTRON-LABS.md](docs/NEMOTRON-LABS.md).
 > Title ID: `PPSA99377`.
 
 <img src="docs/images/hero.png" alt="A crystal prism splitting starlight into a rainbow beside a ringed planet, made with PRISM on a PS5" width="360">
@@ -22,7 +27,7 @@
 stable-diffusion.cpp on the PS5 GPU — a native title running ggml-vulkan on RADV, with an
 OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 
-> **Status: 2.1.0.** The title runs the server, the web UI, the model downloader and the TV
+> **Status: 2.2.0.** The title runs the server, the web UI, the model downloader and the TV
 > dashboard on the console, with features from LoRAs to inpainting, ControlNet, video and
 > reference-image editing. The measurements are in [docs/CONSOLE.md](docs/CONSOLE.md).
 >
