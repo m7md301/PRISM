@@ -258,6 +258,9 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
             cur++;
             continue;
         }
+        if (r.codes.empty() && widths.empty()) {
+            continue;  // leading noise before the first row (a newline, a stray token)
+        }
         r.error = "non-visual token " + std::to_string(t) + " inside the grid at " + std::to_string(i);
         r.codes.clear();
         nlog("parse: %s", r.error.c_str());
