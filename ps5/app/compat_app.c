@@ -348,3 +348,9 @@ __attribute__((weak)) void ps5sd_tls_init_active(void) {}
 /* ps5-homebrew-ui's system.cpp calls this before hiding the splash, for apps
  * whose runtime holds the request back; PS5SD's does not (as in PS5LM). */
 void hui_release_splash(void) {}
+
+/* llama.cpp's PS5 Apr patches call ps5_heap_trim() when it is there (a weak
+ * reference): PS5LM's patched title heap hands free pages back to the pool;
+ * PS5SD's heap has no such call, so a no-op defines it for the link and the
+ * title converter. */
+void ps5_heap_trim(void) {}
