@@ -308,6 +308,14 @@ cxx -std=c++17 "${eh[@]}" -I "$sd/thirdparty" -c "$app_src/downloader.cpp" -o "$
 cxx -std=c++17 "${eh[@]}" -I "$mbedtls/include" -I "$out" -c "$app_src/https_client.cpp" -o "$obj/https_client.o"
 cxx -std=c++17 "${eh[@]}" -c "$app_src/ftp_writer.cpp" -o "$obj/ftp_writer.o"
 cxx -std=c++17 "${eh[@]}" -I "$sd/thirdparty" -c "$app_src/upload.cpp" -o "$obj/upload.o"
+# Nemotron-Labs-Image (Labs): the AR driver against the embedded llama.cpp
+# (lcx_ names) and the L24SQ decoder graph on sdcpp's ggml. Only when the llama
+# submodule is there (build-app builds it above).
+if [ -f "$llama/CMakeLists.txt" ]; then
+    cxx "${eh[@]}" -I "$app_src" -I "$llama/include" -I "$llama/ggml/include" \
+        -c "$app_src/nemotron.cpp" -o "$obj/nemotron.o"
+    cxx "${eh[@]}" "${sdinc[@]}" -c "$app_src/l24sq_decoder.cpp" -o "$obj/l24sq_decoder.o"
+fi
 if [ "$display" = 1 ]; then
     for src in display dashboard qrcodegen pad_input; do
         cxx "${eh[@]}" "${kitinc[@]}" -I "$app_src" -c "$app_src/$src.cpp" -o "$obj/$src.o"
@@ -325,6 +333,7 @@ cxx -fno-exceptions -fno-rtti -c "$vk/tooling/native/app_crt.cpp" -o "$obj/app_c
 cxx -fexceptions -fcxx-exceptions -c "$app_src/cpp_runtime.cpp" -o "$obj/app_cpp_runtime.o"
 app_objects=("$obj/app_crt.o" "$obj/app_cpp_runtime.o" "$obj/main.o" "$obj/gen_args.o" "$obj/app_status.o" "$obj/console_stats.o"
     "$obj/models.o" "$obj/net_family.o" "$obj/lora_info.o" "$obj/mem_fit.o" "$obj/gallery_labels.o" "$obj/prompt_tags.o" "$obj/download_core.o" "$obj/downloader.o" "$obj/https_client.o" "$obj/ftp_writer.o" "$obj/upload.o")
+[ -f "$llama/CMakeLists.txt" ] && app_objects+=("$obj/nemotron.o" "$obj/l24sq_decoder.o")
 [ "$display" = 1 ] && app_objects+=("$obj/display.o" "$obj/dashboard.o" "$obj/qrcodegen.o" "$obj/pad_input.o" "$obj/image_file.o")
 
 # ---- the screen (display builds only) --------------------------------------------
@@ -415,6 +424,11 @@ for l in mbedtls mbedx509 mbedcrypto everest p256m; do
     [ -f "$mbedtls/lib/lib$l.a" ] && local_archives+=("$mbedtls/lib/lib$l.a")
 done
 [ "$display" = 1 ] && local_archives+=("$obj/libps5sd_kit.a" "$out/gl/libps5sd_gl.a")
+# The embedded llama.cpp, its symbols renamed lcx_ (its own ggml): in the link
+# group, so members come in only when the Nemotron driver references them.
+if [ -d "$out/llama-renamed" ]; then
+    for a in "$out/llama-renamed"/*.a; do local_archives+=("$a"); done
+fi
 sdk_stubs=("$sdk"/target/lib/*.so)
 
 # ---- missing symbols report --------------------------------------------------------

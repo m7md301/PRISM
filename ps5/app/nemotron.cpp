@@ -1,0 +1,225 @@
+// Nemotron-Labs-Image AR half: llama.cpp's NemotronH (Mamba-2 + MoE, moe-stream)
+// with the lcx_ symbol names (llama_lcx.h). See nemotron.hpp.
+#include "nemotron.hpp"
+
+#include "nemotron_lcx.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+
+namespace nemotron {
+
+namespace {
+
+constexpr int32_t k_img_start = 131072;
+constexpr int32_t k_img_end   = 131073;
+constexpr int32_t k_vis_row   = 131074;
+constexpr int32_t k_vis0      = 131075;  // visual token ids: k_vis0 .. k_vis1-1
+constexpr int32_t k_vis1      = 327635;
+
+constexpr int k_ctx     = 8192;
+constexpr int k_batch   = 2048;
+constexpr int k_ubatch  = 512;
+constexpr int k_max_new = 4352;  // 1024x1024 = 64*(64+1) = 4160 codes+markers + headroom
+constexpr size_t k_moe_cache = (size_t)6000 * 1024 * 1024;  // PS5LM's app-args: --moe-cache-mib 6000
+
+const char *k_system =
+    "Generate an image matching the requested resolution by detailing the color, "
+    "quantity, text, shape, size, texture, spatial relationships of the objects and background.";
+
+}  // namespace
+
+TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_t seed) {
+    TokenResult r;
+    const auto t0 = std::chrono::steady_clock::now();
+    llama_backend_init();
+
+    llama_model_params mp = llama_model_default_params();
+    mp.n_gpu_layers = 999;
+    mp.moe_stream   = true;  // routed experts stay on disk; the cache (below) reads them
+
+    llama_model * model = llama_model_load_from_file(gguf.c_str(), mp);
+    if (model == nullptr) {
+        r.error = "cannot load " + gguf;
+        llama_backend_free();
+        return r;
+    }
+
+    llama_context_params cp = llama_context_default_params();
+    cp.n_ctx = k_ctx;
+    cp.n_batch = k_batch;
+    cp.n_ubatch = k_ubatch;
+    cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+    cp.type_k = GGML_TYPE_Q8_0;
+    cp.type_v = GGML_TYPE_Q8_0;
+    cp.moe_cache_size = k_moe_cache;
+
+    llama_context * ctx = llama_init_from_model(model, cp);
+    if (ctx == nullptr) {
+        r.error = "llama_init_from_model failed (context of " + std::to_string(k_ctx) + ", cache of " +
+                  std::to_string(k_moe_cache >> 20) + " MiB)";
+        llama_model_free(model);
+        llama_backend_free();
+        return r;
+    }
+
+    const llama_vocab * vocab = llama_model_get_vocab(model);
+
+    // Same prompt as the Stage 0 probe (gen.py): the model's chat template with
+    // thinking off, then the size line; the model writes the tokens itself.
+    std::string text;
+    text.reserve(256 + prompt.size());
+    text += "<|im_start|>system\n";
+    text += k_system;
+    text += "<|im_end|>\n<|im_start|>user\nGenerate a 1024x1024 image.\n\n";
+    text += prompt;
+    text += "<|im_end|>\n<|im_start|>assistant\n<think></think>";
+
+    std::vector<llama_token> ids(text.size() + 32);
+    int n = llama_tokenize(vocab, text.c_str(), (int32_t)text.size(), ids.data(), (int32_t)ids.size(), false, true);
+    if (n < 0) {
+        ids.resize((size_t)-n);
+        n = llama_tokenize(vocab, text.c_str(), (int32_t)text.size(), ids.data(), (int32_t)ids.size(), false, true);
+    }
+    if (n <= 0) {
+        r.error = "tokenize failed";
+        llama_free(ctx);
+        llama_model_free(model);
+        llama_backend_free();
+        return r;
+    }
+    ids.resize((size_t)n);
+
+    bool failed = false;
+    llama_batch batch = llama_batch_init(k_batch, 0, 1);
+    for (int off = 0; off < n && !failed;) {
+        const int k = std::min(k_batch, n - off);
+        batch.n_tokens = k;
+        for (int i = 0; i < k; i++) {
+            batch.token[i] = ids[off + i];
+            batch.pos[i] = off + i;
+            batch.n_seq_id[i] = 1;
+            batch.seq_id[i][0] = 0;
+            batch.logits[i] = (off + i == n - 1) ? 1 : 0;
+        }
+        if (llama_decode(ctx, batch) != 0) {
+            r.error = "llama_decode (prompt) failed";
+            failed = true;
+        }
+        off += k;
+    }
+
+    if (!failed) {
+        llama_sampler * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_p(1.0f, 1));
+        llama_sampler_chain_add(smpl, llama_sampler_init_temp(0.9f));
+        llama_sampler_chain_add(smpl, llama_sampler_init_dist(seed));
+
+        llama_batch one = llama_batch_init(1, 0, 1);
+        int pos = n;
+        for (int i = 0; i < k_max_new; i++) {
+            const llama_token tok = llama_sampler_sample(smpl, ctx, -1);
+            r.tokens.push_back(tok);
+            if (tok == k_img_end) {
+                break;
+            }
+            if (pos >= k_ctx) {
+                r.error = "context full before <|img_end|>";
+                failed = true;
+                break;
+            }
+            one.n_tokens = 1;
+            one.token[0] = tok;
+            one.pos[0] = pos++;
+            one.n_seq_id[0] = 1;
+            one.seq_id[0][0] = 0;
+            one.logits[0] = 1;
+            if (llama_decode(ctx, one) != 0) {
+                r.error = "llama_decode (token) failed at " + std::to_string(i);
+                failed = true;
+                break;
+            }
+        }
+        llama_batch_free(one);
+        llama_sampler_free(smpl);
+    }
+
+    llama_batch_free(batch);
+    llama_free(ctx);
+    llama_model_free(model);
+    llama_backend_free();
+
+    const auto t1 = std::chrono::steady_clock::now();
+    r.seconds = std::chrono::duration<double>(t1 - t0).count();
+    if (failed) {
+        return r;
+    }
+
+    // Grid from the tokens (the size header the model writes is informational).
+    const auto &tk = r.tokens;
+    int s = -1, e = -1;
+    for (int i = 0; i < (int)tk.size(); i++) {
+        if (tk[i] == k_img_start) {
+            s = i;
+            break;
+        }
+    }
+    if (s >= 0) {
+        for (int i = s + 1; i < (int)tk.size(); i++) {
+            if (tk[i] == k_img_end) {
+                e = i;
+                break;
+            }
+        }
+    }
+    if (s < 0 || e < 0) {
+        r.error = "no complete image block in " + std::to_string(tk.size()) + " tokens";
+        return r;
+    }
+
+    std::vector<int> widths;
+    int cur = 0;
+    bool in_rows = false;
+    for (int i = s + 1; i < e; i++) {
+        const int32_t t = tk[i];
+        if (t == k_vis_row) {
+            if (in_rows) {
+                widths.push_back(cur);
+            }
+            cur = 0;
+            in_rows = true;
+        } else if (in_rows && t >= k_vis0 && t < k_vis1) {
+            r.codes.push_back(t - k_vis0);
+            cur++;
+        } else if (in_rows) {
+            r.error = "non-visual token " + std::to_string(t) + " inside the grid";
+            r.codes.clear();
+            return r;
+        }
+    }
+    if (in_rows) {
+        widths.push_back(cur);
+    }
+    if (widths.empty()) {
+        r.error = "no rows in the image block";
+        return r;
+    }
+    r.gh = (int)widths.size();
+    r.gw = widths[0];
+    for (int w : widths) {
+        if (w != r.gw || w <= 0) {
+            r.error = "ragged grid rows";
+            r.codes.clear();
+            return r;
+        }
+    }
+    if ((int)r.codes.size() != r.gh * r.gw) {
+        r.error = "grid size mismatch";
+        return r;
+    }
+    r.ok = true;
+    return r;
+}
+
+}  // namespace nemotron
