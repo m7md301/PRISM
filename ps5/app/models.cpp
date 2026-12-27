@@ -7,6 +7,7 @@
 #include <cstring>
 #include <ctime>
 #include <cstdio>
+#include <unistd.h>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -879,8 +880,79 @@ std::string model_state_json(const std::string & active, const std::string & loa
     return out.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
+// Labs: the Nemotron-Labs-Image quant files: /data/PS5SD/models/nemotron/*.gguf.
+// The first is the model (kNemotronModelId, its quant IQ2_XXS when there is
+// one, else the first file); the others are variants with the quant in the name.
+struct NemoQuant {
+    std::string id;
+    std::string label;
+    std::string path;
+    bool        main = false;
+};
+
+static std::string nemo_slug(const std::string & s) {
+    std::string out;
+    for (char ch : s) {
+        if (std::isalnum((unsigned char) ch)) {
+            out += (char) std::tolower((unsigned char) ch);
+        } else if (!out.empty() && out.back() != '-') {
+            out += '-';
+        }
+    }
+    while (!out.empty() && out.back() == '-') out.pop_back();
+    return out;
+}
+
+static std::vector<NemoQuant> nemotron_quants() {
+    std::vector<NemoQuant> out;
+    std::error_code        ec;
+    std::vector<std::string> names;
+    for (const auto & de : std::filesystem::directory_iterator("/data/PS5SD/models/nemotron", ec)) {
+        if (!de.is_regular_file(ec)) continue;
+        const std::string n = de.path().filename().string();
+        if (n.size() < 6 || n.compare(n.size() - 5, 5, ".gguf") != 0) continue;
+        names.push_back(n);
+    }
+    std::sort(names.begin(), names.end());
+    if (names.empty()) return out;
+    // the label: "Nemotron-Labs-Image-30B-A3B-IQ3_XXS_S-pad.gguf" -> "IQ3_XXS_S"
+    auto label_of = [](std::string n) {
+        n.resize(n.size() - 5);
+        if (n.size() > 4 && n.compare(n.size() - 4, 4, "-pad") == 0) n.resize(n.size() - 4);
+        const std::string pre = "Nemotron-Labs-Image-30B-A3B-";
+        if (n.rfind(pre, 0) == 0 && n.size() > pre.size()) n = n.substr(pre.size());
+        return n;
+    };
+    int main_i = 0;
+    for (int i = 0; i < (int) names.size(); i++) {
+        if (label_of(names[i]).find("IQ2_XXS") != std::string::npos) { main_i = i; break; }
+    }
+    for (int i = 0; i < (int) names.size(); i++) {
+        NemoQuant q;
+        q.label = label_of(names[i]);
+        q.path  = std::string("/data/PS5SD/models/nemotron/") + names[i];
+        q.main  = i == main_i;
+        q.id    = q.main ? kNemotronModelId : std::string(kNemotronModelId) + "-" + nemo_slug(q.label);
+        out.push_back(q);
+    }
+    return out;
+}
+
+// The quant a Nemotron model id names: its file path. False for any other id.
+bool nemotron_resolve(const std::string & id, std::string & path) {
+    for (const NemoQuant & q : nemotron_quants()) {
+        if (q.id == id) {
+            path = q.path;
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string models_json(const ModelLibrary & library, const std::string & active, const std::string & loaded,
                         bool switching, bool standby) {
+    std::string    act = active;   // the Labs engine replaces what is active/loaded
+    std::string    lod = loaded;
     nlohmann::json list = nlohmann::json::array();
     for (const ModelEntry & e : library.list()) {
         nlohmann::json defaults = nlohmann::json::object();
@@ -927,7 +999,39 @@ std::string models_json(const ModelLibrary & library, const std::string & active
         }
         list.push_back(item);
     }
-    nlohmann::json out = { { "active", active }, { "loaded", loaded }, { "switching", switching },
+    // Labs: the Nemotron-Labs-Image GGUFs in models/nemotron/ are an "engine"
+    // family beside the diffusion models: the first file is the model, the
+    // other quants are variants of it ("Nemotron-Labs-Image 30B-A3B, IQ3_XXS_S").
+    for (const NemoQuant & q : nemotron_quants()) {
+        std::error_code ec;
+        const auto      sz = std::filesystem::file_size(q.path, ec);
+        nlohmann::json  nemo = { { "id", q.id },
+                                 { "name", q.main ? "Nemotron-Labs-Image 30B-A3B"
+                                                  : "Nemotron-Labs-Image 30B-A3B, " + q.label },
+                                 { "kind", "engine" },
+                                 { "engine", "nemotron" },
+                                 { "quant", q.label },
+                                 { "bytes", ec ? (uint64_t) 0 : (uint64_t) sz },
+                                 { "files", nlohmann::json::array({ q.path }) },
+                                 { "missing", nlohmann::json::array() },
+                                 { "base", q.main ? "" : kNemotronModelId },
+                                 { "control_net", "" },
+                                 { "family", "Nemotron Labs" },
+                                 { "model_file", "nemotron/Nemotron-Labs-Image-30B-A3B" },
+                                 { "part", "" },
+                                 { "format", nullptr },
+                                 { "prompt", "" },
+                                 { "negative", "" },
+                                 { "defaults", { { "width", "1024" }, { "height", "1024" } } },
+                                 { "model_path", "" } };
+        list.push_back(nemo);
+    }
+    if (g_nemotron_engine) {
+        act       = g_nemotron_id.empty() ? kNemotronModelId : g_nemotron_id;
+        lod       = act;
+        switching = false;
+    }
+    nlohmann::json out = { { "active", act }, { "loaded", lod }, { "switching", switching },
                            { "standby", standby }, { "load_error", load_error_json() }, { "models", list } };
     // A file name that is not UTF-8 must not throw on an HTTP thread.
     return out.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);

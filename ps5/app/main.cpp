@@ -171,6 +171,15 @@ void sd_server_set_preset_extras(int clip_skip, const char * prompt_starter, con
 int sd_server_jobs_pending(void);
 }
 
+// Labs: Nemotron-Labs-Image is the active "model" (models/active with its id).
+// The diffusion model stays loaded; models_json reports the Labs engine while
+// this is set. ps5sd, as models.hpp declares them: models.cpp reads the same.
+namespace ps5sd {
+bool g_nemotron_engine = false;
+std::string g_nemotron_id;    // the quant as the engine id ("" → kNemotronModelId)
+std::string g_nemotron_file;  // the GGUF of that quant ("" → nemotron_labs::kGguf)
+}  // namespace ps5sd
+
 namespace {
 
 using namespace ps5sd;
@@ -1749,6 +1758,7 @@ int ask_switch(const std::string & id, std::string & out) {
         return 409;
     }
     set_load_error("", "");  // a new try: the last failure is old news
+    g_nemotron_engine = false;  // a diffusion model takes over from the Labs engine
     if (entry.id == loaded_id()) {
         out = models_json(library(), entry.id, entry.id, false);
         return 200;
@@ -2493,6 +2503,11 @@ namespace nemotron_labs {
 constexpr const char * kGguf      = "/data/PS5SD/models/nemotron/Nemotron-Labs-Image-30B-A3B-IQ2_XXS-pad.gguf";
 constexpr const char * kTokenizer = "/data/PS5SD/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors";
 
+// The GGUF of the quant picked in the model list (models/active), else IQ2_XXS.
+std::string gguf() {
+    return ps5sd::g_nemotron_file.empty() ? std::string(kGguf) : ps5sd::g_nemotron_file;
+}
+
 std::mutex  mu;
 bool        busy = false;
 std::string stage = "idle";  // idle | ar | decode | done | error
@@ -2521,9 +2536,10 @@ void start(const std::string & prompt, uint32_t seed) {
     total_seconds = 0;
     image.clear();
     error.clear();
-    std::thread([prompt, seed] {
+    const std::string gpath = gguf();
+    std::thread([prompt, seed, gpath] {
         const auto t0 = std::chrono::steady_clock::now();
-        const nemotron::TokenResult r = nemotron::generate(kGguf, prompt, seed);
+        const nemotron::TokenResult r = nemotron::generate(gpath, prompt, seed);
         std::string err;
         if (!r.ok) {
             std::lock_guard<std::mutex> lock(mu);
@@ -2606,8 +2622,8 @@ extern "C" int sd_app_request(const char * method, const char * path, const char
             j["prompt"].get<std::string>().empty()) {
             out    = error_json("the body must be {\"prompt\": \"...\", \"seed\": 42}");
             status = 400;
-        } else if (::access(nemotron_labs::kGguf, R_OK) != 0) {
-            out = error_json(std::string("the Nemotron GGUF is not at ") + nemotron_labs::kGguf);
+        } else if (::access(nemotron_labs::gguf().c_str(), R_OK) != 0) {
+            out = error_json(std::string("the Nemotron GGUF is not at ") + nemotron_labs::gguf());
             status = 400;
         } else {
             bool        start = false;
@@ -2655,6 +2671,26 @@ extern "C" int sd_app_request(const char * method, const char * path, const char
         if (id.empty()) {
             out    = error_json("the body must be {\"id\": \"<model id>\"}");
             status = 400;
+        } else if (std::string nemo_path; nemotron_resolve(id, nemo_path)) {
+            // Labs: a Nemotron quant as the active "model". Nothing is loaded
+            // here; the Labs form posts its job to /app/nemotron, which runs
+            // this GGUF.
+            if (::access(nemo_path.c_str(), R_OK) != 0) {
+                out    = error_json(std::string("the Nemotron GGUF is not at ") + nemo_path);
+                status = 400;
+            } else if (g_switching || g_switch_pending) {
+                out    = error_json("the server is switching the model; wait until GET /ps5sd/v1/app/models says it is done",
+                                    "switching");
+                status = 409;
+            } else {
+                g_nemotron_engine = true;
+                g_nemotron_id     = id;
+                g_nemotron_file   = nemo_path;
+                g_status.set_model("Nemotron-Labs-Image 30B-A3B (Labs)");
+                publish_model_state();
+                out    = models_json(library(), id, id, false);
+                status = 200;
+            }
         } else {
             status = ask_switch(id, out);
         }

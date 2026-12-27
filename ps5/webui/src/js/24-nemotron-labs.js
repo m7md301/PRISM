@@ -64,6 +64,30 @@
     });
   });
 
+  // The Labs engine is a model in the picker now (engine "nemotron", GET
+  // /app/models): while it is the loaded "model", the Create tab keeps only the
+  // model block and this form (body.nemo-mode, app.css) and the box is open.
+  var NEMO_ID = 'nemotron-labs-image-30b';
+  function nemoEngine() {
+    var m = (st.mdl && st.mdl.loaded) ? findModel(st.mdl.loaded) : null;
+    return !!(m && m.engine === 'nemotron');
+  }
+  function nemoSync() {
+    var on = nemoEngine();
+    if (document.body && document.body.classList) document.body.classList.toggle('nemo-mode', on);
+    if (on) box.open = true;
+  }
+  if (typeof setModels === 'function') {
+    var nemoSetModels = setModels;
+    setModels = function (data) { nemoSetModels(data); nemoSync(); };
+  }
+  // Ctrl+Enter (generate()) in the Labs view runs the Labs job, not txt2img.
+  if (typeof generate === 'function') {
+    var nemoGenerate = generate;
+    generate = function () { if (nemoEngine()) { $('nemo-go').click(); return; } nemoGenerate(); };
+  }
+  nemoSync();
+
   // Pick up a job that is already running when the page is opened (after init).
   setTimeout(function () {
     req('GET', '/ps5sd/v1/app/nemotron', null, function (code, s) {

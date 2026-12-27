@@ -170,6 +170,17 @@ PresetSettings preset_settings(const std::vector<std::pair<std::string, std::str
 std::string models_json(const ModelLibrary & library, const std::string & active, const std::string & loaded,
                         bool switching, bool standby = false);
 
+// Labs: Nemotron-Labs-Image-30B-A3B as a model in the list (engine "nemotron"):
+// one entry per quant GGUF in models/nemotron/, the first the model and the
+// rest variants ("…, IQ3_XXS_S"). POST models/active with one of the ids makes
+// it the active "model" without starting sd.cpp; while it is, models_json names
+// it active and loaded. nemotron_resolve: an id to its GGUF (false if not one).
+inline constexpr const char * kNemotronModelId = "nemotron-labs-image-30b";
+extern bool g_nemotron_engine;
+extern std::string g_nemotron_id;    // the quant's engine id ("" → kNemotronModelId)
+extern std::string g_nemotron_file;  // its GGUF ("" → the one in app's nemotron_labs)
+bool nemotron_resolve(const std::string & id, std::string & path);
+
 // {"deleted": [...], "kept": [...]} with the library as models_json gives it.
 std::string removed_json(const ModelLibrary & library, const std::vector<std::string> & deleted,
                          const std::vector<std::string> & kept, const std::string & active, const std::string & loaded);

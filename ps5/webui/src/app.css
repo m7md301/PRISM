@@ -1201,3 +1201,10 @@
   @media (prefers-contrast: more) {
     :root { --sep: var(--border); }
   }
+
+
+/* Labs: Nemotron-Labs-Image is a model in the picker (engine "nemotron"). While
+   it is the loaded "model" the Create tab shows the model block and the Labs
+   form only (24-nemotron-labs.js adds body.nemo-mode). */
+body.nemo-mode #view-create .panel.controls > *:not(#cm-block):not(#nemotron-box) { display: none !important; }
+body.nemo-mode #nemotron-box { margin-top: 1rem; }
