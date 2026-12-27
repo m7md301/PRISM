@@ -1188,7 +1188,7 @@ void Dashboard::draw_memory(DrawList & list, const Rect & r) const {
     const std::pair<const char *, std::string> items[] = {
         { "SoC", reading(k.soc_c, "%.0f\xC2\xB0" "C") }, { "Power", reading(k.watts, "%.0f W") },
         { "Fan", reading(k.fan, "%.0f%%", 100) },          { "CPU", reading(k.cpu, "%.0f%%", 100) },
-        { "GPU busy", reading(k.job, "%.0f%%", 100) },
+        { "GPU", reading(k.job, "%.0f%%", 100) },
     };
     // spread over the tile's width, so "100%" and three-digit watts still fit
     float used = 0;

@@ -1204,7 +1204,27 @@
 
 
 /* Labs: Nemotron-Labs-Image is a model in the picker (engine "nemotron"). While
-   it is the loaded "model" the Create tab shows the model block and the Labs
-   form only (24-nemotron-labs.js adds body.nemo-mode). */
-body.nemo-mode #view-create .panel.controls > *:not(#cm-block):not(#nemotron-box) { display: none !important; }
-body.nemo-mode #nemotron-box { margin-top: 1rem; }
+   it is the loaded "model" the Create tab keeps the same prompt, seed and
+   Generate as any model; the diffusion-only controls go (24-nemotron-labs.js
+   adds body.nemo-mode and the Labs ⓘ by the model's tags). */
+body.nemo-mode #view-create .panel.controls > #starter,
+body.nemo-mode #view-create .panel.controls > #tagbox,
+body.nemo-mode #view-create .panel.controls > #rand-note,
+body.nemo-mode #view-create .panel.controls > #enh-note,
+body.nemo-mode #view-create .panel.controls > #wild-hint,
+body.nemo-mode #view-create .panel.controls > .linkrow,
+body.nemo-mode #view-create .panel.controls > #bk-savebox,
+body.nemo-mode #view-create .panel.controls > #phist,
+body.nemo-mode #view-create .panel.controls > #neg-box,
+body.nemo-mode #view-create .panel.controls > #modes,
+body.nemo-mode #view-create .panel.controls > #edit-sect,
+body.nemo-mode #view-create .panel.controls > #vinit-sect,
+body.nemo-mode #view-create .panel.controls > #cn-sect,
+body.nemo-mode #view-create .panel.controls > #fit-hint,
+body.nemo-mode #view-create .panel.controls > .opt.nokeep { display: none !important; }
+body.nemo-mode #groups > .grp:not(#grp-seed) { display: none !important; }
+body.nemo-mode #grp-seed > .grphead { display: none !important; }
+body.nemo-mode #grp-seed > .grpbody { display: block !important; }
+body.nemo-mode #count-box, body.nemo-mode #surprise { display: none !important; }
+body.nemo-mode #nemo-hint { display: block !important; }
+body.nemo-mode #cm-tags .info { margin-left: 0.4rem; }

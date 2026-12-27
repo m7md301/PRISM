@@ -123,6 +123,7 @@
     <label for="prompt">Prompt</label>
     <p class="hint starter" id="starter" style="display:none"></p>
     <textarea id="prompt" class="big" rows="4" placeholder="What should it draw?"></textarea>
+    <p class="hint" id="nemo-hint" style="display:none">Nemotron Labs: 1024&times;1024 fixed, prompt and seed only, about 3 minutes an image.</p>
     <div class="tagbox" id="tagbox" role="listbox" aria-label="Tags" style="display:none"></div>
     <div class="randnote" id="rand-note" style="display:none">
       <p class="hint" id="rand-text"></p>
@@ -466,18 +467,6 @@
       </div>
       <button type="button" class="dice" id="surprise" title="Surprise me: a random prompt" aria-label="Surprise me"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.5"/><circle cx="15.5" cy="15.5" r="1.5"/><circle cx="12" cy="12" r="1.5"/></svg></button>
     </div>
-    <details id="nemotron-box" style="margin-top:1rem">
-      <summary><b>Nemotron 30B — Labs</b> <span class="hint">experimental: autoregressive 1024&times;1024 generator (~3 min)</span></summary>
-      <p class="hint">Nemotron-Labs-Image-30B-A3B writes the image as visual tokens (AR, embedded llama.cpp), then the L24SQ decoder turns them into pixels. Needs its GGUF in <code>/data/PS5SD/models/nemotron/</code> and the tokenizer in <code>/data/PS5SD/nemotron/</code>.</p>
-      <label for="nemo-prompt">Prompt (Labs)</label>
-      <textarea id="nemo-prompt" rows="2" placeholder="a lighthouse on a rocky coast at sunset"></textarea>
-      <div class="row">
-        <div><label for="nemo-seed">Seed (0 = random)</label><input id="nemo-seed" type="number" min="0" step="1" value="0"></div>
-        <div><button type="button" id="nemo-go">Generate (Labs)</button></div>
-      </div>
-      <p class="hint" id="nemo-status" role="status"></p>
-      <img id="nemo-image" alt="Nemotron Labs image" style="display:none;max-width:100%;border-radius:8px">
-    </details>
   </section>
 
   <section class="panel result">
@@ -774,6 +763,8 @@
     <h2 id="help-enhance">Enhance: a fuller prompt</h2>
     <p><b>Enhance</b> under the prompt lets the model's own text encoder write a fuller prompt from yours: the subject, the setting, the style, the light and the composition, in one paragraph in English. It takes about half a minute. Nothing is downloaded for it and nothing leaves the console. The text is written as a job in the queue, so it waits while an image is made, and <b>Stop</b> ends it. <b>Undo</b> gives your prompt back, and Enhance once more writes another version of it.</p>
     <p>The button is there for the models whose text encoder is a chat model: Z-Image, FLUX.2 Klein 4B, FLUX.3 Klein, Krea 2, Ideogram 4.6, FLUX.2 Klein 9B and MOSS-Image. The other models have no such encoder (SDXL, SD 1.5, Anima). Words in quotation marks stay as they are, so a sign keeps its text. A prompt with <code>{a|b}</code> or a <code>__name__</code> is not rewritten; <code>__lora__</code> stays as typed. With <b>Random prompt for each image</b> on, the prompt box is not used, so there is nothing to enhance.</p>
+    <h2 id="help-labs">Nemotron Labs — experimental</h2>
+    <p><b>Nemotron-Labs-Image-30B-A3B</b> (NVIDIA) is an autoregressive image generator: it writes the picture as visual tokens with llama.cpp, then the L24SQ decoder turns them into pixels. Pick a quant under Models to use it. It is <b>experimental</b>: 1024×1024 fixed, prompt and seed only (no negative prompt, steps, CFG, LoRAs or ControlNet), and about 3–4 minutes an image. Its two files live in <code>/data/PS5SD/models/nemotron/</code> (the GGUF) and <code>/data/PS5SD/nemotron/</code> (the tokenizer). The model is under NVIDIA's OneWay non-commercial licence. Enhance is not available with it: that needs a diffusion model's text encoder.</p>
     <h2 id="help-caption">Caption: what a picture shows</h2>
     <p><b>Caption</b> in the viewer (on an image) lets the loaded text encoder read the picture and write what it shows: the subject, the setting, the style, the light, the colours and the composition. It needs a Qwen3-VL text encoder with its vision weights (the Ideogram 4.6 preset carries them); the button is there only while such a model is loaded. The caption is written as a job in the queue, so it waits while an image is made, and <b>Stop</b> ends it. <b>Copy</b> copies the text, <b>Use as prompt</b> puts it into the prompt box of the Create tab, and <b>Save</b> keeps it in the file's metadata next to the gallery, as its name and tags are (not in the PNG). The viewer shows a kept caption under what made the image, and the search finds it.</p>
     <h2 id="help-extend">Extend a picture</h2>

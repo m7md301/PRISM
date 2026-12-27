@@ -334,7 +334,8 @@
       var size = l.w + '×' + l.h;
       if (l.req) size = (l.req.crop ? 'masked area, made at ' : '') + l.req.w + '×' + l.req.h + (l.req.ref ? ' · edited by the prompt' : l.req.mask ? ' · inpainted' : ' · from an image');
       else if (l.hr && l.hr.on) size += ' → ' + Math.round(l.w * l.hr.scale / 8) * 8 + '×' + Math.round(l.h * l.hr.scale / 8) * 8 + ' (hires)';
-      bits.push(size, l.steps + (l.steps === 1 ? ' step' : ' steps'), 'CFG ' + l.cfg);
+      bits.push(size);
+      if (!l.labs) bits.push(l.steps + (l.steps === 1 ? ' step' : ' steps'), 'CFG ' + l.cfg);
     }
     if (r.seed !== null && r.seed !== undefined && r.seed !== '') bits.push('seed ' + r.seed);
     text($('sub'), bits.join(' · '));

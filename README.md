@@ -19,6 +19,10 @@
 > model writes 1024×1024 as visual tokens with llama.cpp inside the title, and PRISM's L24SQ
 > decoder draws the PNG. Text-to-image only; NVIDIA OneWay non-commercial licence —
 > [docs/NEMOTRON-LABS.md](docs/NEMOTRON-LABS.md).
+> **2.2.5**: Nemotron Labs runs in the normal Create tab — the same prompt box, seed and
+> Generate as every model; the diffusion-only controls hide (1024×1024 fixed, ~3 min).
+> A small Labs ⓘ by the model's tags opens the explanation in Help; the footer's reading
+> is labelled GPU again.
 > **2.2.4**: the decoder's cos/sin tables (16 MiB each) are written straight into the graph's
 > tensors instead of two `std::vector<float>`s — the 32 MiB the libc kept after freeing them
 > was the decoder's per-image leak (~40 MiB a job). The pool now stays level between jobs.
@@ -42,7 +46,7 @@
 stable-diffusion.cpp on the PS5 GPU — a native title running ggml-vulkan on RADV, with an
 OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 
-> **Status: 2.2.4.** The title runs the server, the web UI, the model downloader and the TV
+> **Status: 2.2.5.** The title runs the server, the web UI, the model downloader and the TV
 > dashboard on the console, with features from LoRAs to inpainting, ControlNet, video and
 > reference-image editing. The measurements are in [docs/CONSOLE.md](docs/CONSOLE.md).
 >

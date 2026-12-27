@@ -1,119 +1,223 @@
 // ---------- Nemotron 30B — Labs (experimental) ----------
-// POST /ps5sd/v1/app/nemotron {"prompt","seed"}: the AR half (embedded llama.cpp:
-// Nemotron-Labs-Image-30B-A3B) writes a 64x64 visual grid, then the L24SQ decoder
-// makes the PNG (GET the same route for stage / seconds / image). The result is a
-// normal file in outputs, served by /ps5sd/v1/gallery/<name>.
+// A model in the picker (engine "nemotron"): the same Create prompt, seed and
+// Generate as any other model. POST /ps5sd/v1/app/nemotron {"prompt","seed"}:
+// the AR half (embedded llama.cpp) writes the 64x64 visual grid, the L24SQ
+// decoder makes the PNG; GET the same route reports busy / stage / seconds /
+// image / seed. The result is a normal file in outputs, served by
+// /ps5sd/v1/gallery/<name>.
 (function () {
-  var box = $('nemotron-box');
-  if (!box) return;
-  var timer = 0;
-  var poll_fails = 0;   // HTTP 0 = the request died on the wire (sleeping tab,
-                        // a dropped socket), not the job: keep asking a while
+  var nemo = { timer: 0, fails: 0, prompt: '', seed: 0 };
 
-  function errText(s, code) {
-    if (s && typeof s === 'object') {
-      if (typeof s.error === 'string' && s.error) return s.error;
-      if (s.error && typeof s.error === 'object') return s.error.message || s.error.code || JSON.stringify(s.error);
-      if (s.message) return String(s.message);
-    }
-    return 'HTTP ' + code;
-  }
-
-  function draw(s) {
-    var st = $('nemo-status');
-    if (!s || typeof s !== 'object') return;
-    if (s.busy) {
-      text(st, s.stage === 'decode'
-        ? 'Decoding ' + s.tokens + ' codes to the PNG… (AR ' + Math.round(s.ar_seconds || 0) + ' s)'
-        : 'Writing visual tokens… (' + Math.round(s.ar_seconds || 0) + ' s so far)');
-    } else if (s.stage === 'done') {
-      text(st, 'Done: ' + Math.round(s.ar_seconds || 0) + ' s AR + ' +
-        Math.round((s.total_seconds || 0) - (s.ar_seconds || 0)) + ' s decode = ' +
-        Math.round(s.total_seconds || 0) + ' s');
-      var name = String(s.image || '').replace(/^.*\//, '');
-      if (name) {
-        var img = $('nemo-image');
-        img.src = '/ps5sd/v1/gallery/' + encodeURIComponent(name) + '?t=' + Date.now();
-        img.style.display = '';
-      }
-    } else if (s.stage === 'error') {
-      text(st, 'Error: ' + (s.error || 'unknown'));
-    }
-  }
-
-  function poll() {
-    req('GET', '/ps5sd/v1/app/nemotron', null, function (code, s) {
-      if (code === 0 && poll_fails < 20) { poll_fails++; timer = setTimeout(poll, 2000); return; }
-      if (code !== 200) { text($('nemo-status'), 'Error: ' + errText(s, code)); $('nemo-go').disabled = false; return; }
-      poll_fails = 0;
-      draw(s);
-      if (s && s.busy) { timer = setTimeout(poll, 3000); }
-      else { $('nemo-go').disabled = false; }
-    });
-  }
-
-  // A POST whose reply was lost may still have started the job (the server
-  // answers 202 and the AR runs for minutes): look before trying again.
-  function postJob(body, tries) {
-    req('POST', '/ps5sd/v1/app/nemotron', body, function (code, s) {
-      if (code === 202) { draw(s); timer = setTimeout(poll, 1500); return; }
-      if (code === 0 && tries > 0) {
-        poll_fails = 0;
-        timer = setTimeout(function () {
-          req('GET', '/ps5sd/v1/app/nemotron', null, function (gc, gs) {
-            if (gc === 200 && gs && gs.busy) { draw(gs); timer = setTimeout(poll, 1500); return; }
-            postJob(body, tries - 1);
-          });
-        }, 1500);
-        return;
-      }
-      $('nemo-go').disabled = false;
-      text($('nemo-status'), 'Error: ' + errText(s, code));
-    });
-  }
-
-  $('nemo-go').addEventListener('click', function () {
-    var p = $('nemo-prompt').value.trim();
-    if (!p) { text($('nemo-status'), 'Write a prompt first.'); return; }
-    var seed = parseInt($('nemo-seed').value, 10);
-    var body = { prompt: p };
-    if (seed > 0) body.seed = seed;
-    $('nemo-go').disabled = true;
-    $('nemo-image').style.display = 'none';
-    text($('nemo-status'), 'Starting…');
-    poll_fails = 0;
-    postJob(body, 1);
-  });
-
-  // The Labs engine is a model in the picker now (engine "nemotron", GET
-  // /app/models): while it is the loaded "model", the Create tab keeps only the
-  // model block and this form (body.nemo-mode, app.css) and the box is open.
-  var NEMO_ID = 'nemotron-labs-image-30b';
   function nemoEngine() {
     var m = (st.mdl && st.mdl.loaded) ? findModel(st.mdl.loaded) : null;
     return !!(m && m.engine === 'nemotron');
   }
+
+  // The Labs mark by the model's tags: a small circle with the help ⓘ; a click
+  // opens the Help tab's "Nemotron Labs" section (the data-help handler).
   function nemoSync() {
     var on = nemoEngine();
     if (document.body && document.body.classList) document.body.classList.toggle('nemo-mode', on);
-    if (on) box.open = true;
+    var tags = $('cm-tags');
+    var old = $('labs-info');
+    if (!on) {
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      return;
+    }
+    if (old || !tags) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'info';
+    b.id = 'labs-info';
+    b.setAttribute('data-help', 'help-labs');
+    b.setAttribute('aria-label', 'About Nemotron Labs');
+    b.title = 'About Nemotron Labs';
+    b.innerHTML = '&#9432;';
+    tags.appendChild(b);
+  }
+
+  // The label of Generate follows the Labs job, not the diffusion queue.
+  if (typeof updateGo === 'function') {
+    var nemoUpdateGo = updateGo;
+    updateGo = function () {
+      nemoUpdateGo();
+      if (nemoEngine()) {
+        var b = $('go');
+        if (!b) return;
+        b.disabled = !!st.busy || !!st.sw;
+        text(b, st.sw ? 'Switching model…' : st.busy ? 'Generating…' : 'Generate');
+      }
+    };
+  }
+
+  function nemoFail(message) {
+    fail(message);
+  }
+
+  function nemoPoll(token) {
+    clearTimeout(nemo.timer);
+    if (token !== st.token) return;
+    req('GET', '/ps5sd/v1/app/nemotron', null, function (code, s) {
+      if (token !== st.token) return;
+      if (code === 0) {
+        nemo.fails++;
+        if (nemo.fails > 60) { nemoFail('Lost the connection to the server.'); return; }
+        status('Connection lost, retrying…');
+        nemo.timer = setTimeout(function () { nemoPoll(token); }, 2000);
+        return;
+      }
+      nemo.fails = 0;
+      if (code !== 200 || !s) { nemoFail('The server refused the request (' + code + ').'); return; }
+      nemoState(token, s, false);
+    }, 10000);
+  }
+
+  function nemoState(token, s, fromPost) {
+    if (token !== st.token) return;
+    clearTimeout(nemo.timer);
+    if (s.busy) {
+      if (s.stage === 'decode') {
+        status('Decoding the image…');
+        progress(0.86);
+      } else {
+        var sec = s.ar_seconds || 0;
+        status('Generating visual tokens… ' + Math.round(sec) + ' s');
+        progress(Math.min(0.78, 0.05 + sec / 175 * 0.73));
+      }
+      nemo.timer = setTimeout(function () { nemoPoll(token); }, 2000);
+      return;
+    }
+    if (s.stage === 'error') {
+      nemoFail('Generation failed' + (s.error ? ': ' + s.error : '.'));
+      return;
+    }
+    if (s.stage === 'done' && s.image) {
+      nemoDone(s);
+      return;
+    }
+    nemo.timer = setTimeout(function () { nemoPoll(token); }, fromPost ? 1500 : 2000);
+  }
+
+  function nemoDone(s) {
+    var name = String(s.image || '').replace(/^.*\//, '');
+    if (!name) { nemoFail('The job finished without an image.'); return; }
+    var url = '/ps5sd/v1/gallery/' + encodeURIComponent(name);
+    var secs = s.total_seconds || ((new Date().getTime() - st.t0) / 1000);
+    var p = st.last || {};
+    var seed = (s.seed !== undefined && s.seed !== null) ? s.seed : p.seed;
+    p.prompt = nemo.prompt || p.prompt || '';
+    p.template = p.prompt;
+    p.seed = seed;
+    p.labs = true;
+    p.w = 1024;
+    p.h = 1024;
+    st.last = p;
+    st.seed = seed;
+    st.results = [{ src: url, seed: seed, url: url, name: name, params: '' }];
+    st.pick = 0;
+    end();
+    progress(1);
+    status('Done in ' + clock(secs));
+    drawStrip();
+    pickResult(0);
+    signal(true, 'The image is done in ' + clock(secs) + '.');
+    refreshGallery();
+  }
+
+  function nemoRun() {
+    if (st.sw) { toast('The model is switching. Try again in a moment.'); return; }
+    if (st.busy) { toast('A Labs image is still being made. Wait for it.'); return; }
+    var prompt = $('prompt').value.replace(/^\s+|\s+$/g, '');
+    if (!prompt) { status('Type a prompt first.', true); $('prompt').focus(); return; }
+    var p = readParams();
+    p.prompt = prompt;
+    p.negative = '';
+    p.template = prompt;
+    p.negTemplate = '';
+    p.w = 1024;
+    p.h = 1024;
+    p.steps = 0;
+    p.cfg = 0;
+    p.hr = { on: false };
+    p.req = null;
+    p.guide = false;
+    p.labs = true;
+    p.books = null;
+    p.wild = false;
+
+    st.seed = p.seed;
+    st.last = p;
+    st.results = null;
+    st.runMode = false;
+    st.run = null;
+    st.stageItem = null;
+    st.pick = 0;
+    st.followPrompt = '';
+    drawStrip();
+    showActions(null);
+    st.t0 = new Date().getTime();
+    wakeAudio();
+    document.title = st.title;
+    nemo.prompt = prompt;
+    nemo.seed = p.seed;
+    nemo.fails = 0;
+
+    begin(null);
+    text($('cancel'), 'Stop waiting');
+    status('Sending…');
+    var token = st.token;
+    req('POST', '/ps5sd/v1/app/nemotron', { prompt: prompt, seed: p.seed }, function (code, s) {
+      if (token !== st.token) return;
+      if (code === 202) { nemoState(token, s, true); return; }
+      if (code === 0) {
+        // The reply may have been lost after the job started: ask the server.
+        nemo.timer = setTimeout(function () { nemoPoll(token); }, 1500);
+        return;
+      }
+      var why = s && s.error ? (s.error.message || s.error) : '';
+      nemoFail(code === 0 ? 'Cannot reach the server.' :
+        'The server refused the request' + (why ? ': ' + why : ' (' + code + ').'));
+    }, 15000);
+  }
+
+  // Generate (and Ctrl+Enter) runs the Labs job while its engine is the model.
+  if (typeof generate === 'function') {
+    var nemoGenerate = generate;
+    generate = function () {
+      if (nemoEngine()) { nemoRun(); return; }
+      nemoGenerate();
+    };
   }
   if (typeof setModels === 'function') {
     var nemoSetModels = setModels;
     setModels = function (data) { nemoSetModels(data); nemoSync(); };
   }
-  // Ctrl+Enter (generate()) in the Labs view runs the Labs job, not txt2img.
-  if (typeof generate === 'function') {
-    var nemoGenerate = generate;
-    generate = function () { if (nemoEngine()) { $('nemo-go').click(); return; } nemoGenerate(); };
+  if (typeof drawModelBlock === 'function') {
+    var nemoDrawModel = drawModelBlock;
+    drawModelBlock = function () { nemoDrawModel(); nemoSync(); };
   }
   nemoSync();
 
-  // Pick up a job that is already running when the page is opened (after init).
+  // Pick up a job that was running before this page was opened.
   setTimeout(function () {
     req('GET', '/ps5sd/v1/app/nemotron', null, function (code, s) {
-      if (code === 200 && s && s.busy) { draw(s); $('nemo-go').disabled = true; timer = setTimeout(poll, 1500); }
-      else if (code === 200 && s && s.stage === 'done') { draw(s); }
+      if (code !== 200 || !s || !s.busy || !nemoEngine() || st.busy) return;
+      var p = readParams();
+      p.labs = true;
+      p.w = 1024;
+      p.h = 1024;
+      p.steps = 0;
+      p.cfg = 0;
+      st.last = p;
+      st.t0 = new Date().getTime() - (s.ar_seconds || 0) * 1000;
+      st.results = null;
+      st.runMode = false;
+      st.run = null;
+      nemo.prompt = p.prompt;
+      begin(null);
+      text($('cancel'), 'Stop waiting');
+      var token = st.token;
+      nemoState(token, s, true);
     });
-  }, 3000);
+  }, 2500);
 })();

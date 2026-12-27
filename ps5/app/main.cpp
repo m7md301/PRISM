@@ -2520,6 +2520,7 @@ std::string stage = "idle";  // idle | ar | decode | done | error
 int         tokens = 0;
 double      ar_seconds = 0, total_seconds = 0;
 std::string image, error;
+uint32_t    seed_used = 0;
 
 std::string json() {
     std::lock_guard<std::mutex> lock(mu);
@@ -2529,7 +2530,8 @@ std::string json() {
                            { "ar_seconds", ar_seconds },
                            { "total_seconds", total_seconds },
                            { "image", image },
-                           { "error", error } }
+                           { "error", error },
+                           { "seed", seed_used } }
         .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
@@ -2542,6 +2544,7 @@ void start(const std::string & prompt, uint32_t seed) {
     total_seconds = 0;
     image.clear();
     error.clear();
+    seed_used = seed;
     // The Labs jobs are the only jobs this server runs while it is in standby:
     // keep the dashboard on the engine (name, done image) instead of "no model".
     g_status.set_model("Nemotron-Labs-Image 30B-A3B (Labs)");

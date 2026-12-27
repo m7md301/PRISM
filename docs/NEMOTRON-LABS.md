@@ -217,3 +217,19 @@ grid in `stage0/eval_iq2xxs/01_cat.json`), then M2 (the largest), M3, M4.
 - Result: the free pool after a job matches the pool before it
   (`after llama_free` = `after decode free` within a few MiB), so a Labs session
   no longer walks down the ~170 MiB of headroom that 2.2.3 had.
+
+## 2.2.5 — one Create tab for every model (2026-12-28)
+
+- The separate Labs form (`<details id="nemotron-box">`, its prompt, seed and
+  Generate button) is gone. When the loaded model's engine is `nemotron`,
+  `body.nemo-mode` hides only the diffusion controls and keeps the normal
+  prompt, seed group and Generate; `generate()` posts `/app/nemotron` with the
+  prompt and seed, then follows the same status/progress line and result panel
+  (the PNG is a normal gallery file). Only 1024×1024, prompt + seed; no negative
+  prompt, steps, CFG, LoRA or ControlNet.
+- A small ⓘ by the model's tags ("Nemotron Labs") opens a new Help section
+  `help-labs` (experimental, 1024×1024, ~3–4 min, NVIDIA OneWay licence,
+  Enhance not available).
+- `/app/nemotron` reports `seed` too, so Use seed and the result subtitle show
+  the seed the server actually used (random when the page sent one).
+- The footer's job-share reading is labelled GPU again (2.2.4 had said GPU busy).

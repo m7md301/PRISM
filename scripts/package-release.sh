@@ -41,8 +41,8 @@ with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             full = os.path.join(base, name)
             z.write(full, os.path.join(tid, os.path.relpath(full, title)).replace(os.sep, "/"))
 sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
-description = ("PRISM: Stable Diffusion, SDXL and FLUX image generation on the PS5 GPU, with a web UI, "
-               "A1111 and OpenAI compatible APIs and a built-in model downloader.")
+description = ("PRISM: local AI image studio on the PS5 GPU — Stable Diffusion, SDXL, FLUX, "
+               "NVIDIA Nemotron-Labs-Image 30B, Ideogram 4.6 and Qwen-Image 2.1; web UI, API, model downloader.")
 assert len(description) <= 200, len(description)
 record = {
     "titleid": tid,
