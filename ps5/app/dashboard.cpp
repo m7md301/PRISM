@@ -833,6 +833,8 @@ void Dashboard::draw_activity(DrawList & list, const Rect & r) const {
     const Color accent            = accent_.value();
     const bool  generating        = s.state == State::generating;
     const bool  busy              = generating || s.state == State::loading || s.state == State::starting;
+    const bool  no_model          = s.model.empty() || s.model == "no model" ||
+                                    s.phase.find("without a model") != std::string::npos;
     draw_panel(list, r, kRadius, accent, generating ? 1.0f : (s.state == State::error ? 0.6f : 0.25f));
     caps(list, "Status", r.x + kPad, r.y + 42, 17, accent);
 
@@ -851,7 +853,7 @@ void Dashboard::draw_activity(DrawList & list, const Rect & r) const {
     const char * title = "Starting up";
     switch (s.state) {
         case State::loading:    title = "Loading the model"; break;
-        case State::ready:      title = "Ready for prompts"; break;
+        case State::ready:      title = no_model ? "No model loaded" : "Ready for prompts"; break;
         case State::generating: title = "Generating"; break;
         case State::error:      title = s.phase.empty() ? "Something went wrong" : s.phase.c_str(); break;
         case State::stopped:    title = "Server stopped"; break;
@@ -863,8 +865,9 @@ void Dashboard::draw_activity(DrawList & list, const Rect & r) const {
     // One line under it.
     std::string line;
     if (s.state == State::ready) {
-        line = s.images > 0 ? "Last image saved as " + AppStatus::display_name(s.result) + ".png"
-                            : "Waiting for a prompt from the web UI or an API client";
+        line = no_model ? "Pick or download a model under Models in the web UI"
+                        : (s.images > 0 ? "Last image saved as " + AppStatus::display_name(s.result) + ".png"
+                                        : "Waiting for a prompt from the web UI or an API client");
     } else if (s.state == State::loading || s.state == State::starting) {
         line = s.detail.empty() ? "This takes a moment" : s.detail;
     }
@@ -1185,7 +1188,7 @@ void Dashboard::draw_memory(DrawList & list, const Rect & r) const {
     const std::pair<const char *, std::string> items[] = {
         { "SoC", reading(k.soc_c, "%.0f\xC2\xB0" "C") }, { "Power", reading(k.watts, "%.0f W") },
         { "Fan", reading(k.fan, "%.0f%%", 100) },          { "CPU", reading(k.cpu, "%.0f%%", 100) },
-        { "GPU", reading(k.job, "%.0f%%", 100) },
+        { "GPU busy", reading(k.job, "%.0f%%", 100) },
     };
     // spread over the tile's width, so "100%" and three-digit watts still fit
     float used = 0;

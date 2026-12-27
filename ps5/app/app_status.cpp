@@ -46,8 +46,8 @@ AppStatus::State AppStatus::classify(const std::string & phase) {
     if (starts("Generating")) {
         return State::generating;
     }
-    if (starts("Ready") || starts("Done")) {
-        return State::ready;
+    if (starts("Ready") || starts("Done") || starts("Starting without")) {
+        return State::ready;   // standby (no model picked) is up and waiting, not loading
     }
     if (has("top")) {  // Stopping the server, Server stopped, The server stopped
         return State::stopped;
