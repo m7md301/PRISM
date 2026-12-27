@@ -19,6 +19,7 @@
 > model writes 1024×1024 as visual tokens with llama.cpp inside the title, and PRISM's L24SQ
 > decoder draws the PNG. Text-to-image only; NVIDIA OneWay non-commercial licence —
 > [docs/NEMOTRON-LABS.md](docs/NEMOTRON-LABS.md).
+> **2.2.2**: the L24SQ decoder runs on 8 CPU threads — 50 s → 39 s (compute 35 → 24 s), the same PNG.
 > **2.2.1**: the engine is a model in the picker — the quants in `/data/PS5SD/models/nemotron/`
 > are one family, "Nemotron-Labs-Image 30B-A3B" (IQ3_XXS_S by default, chips for the rest);
 > picking it unloads the diffusion model and the expert cache is 7 GiB: ~2.7 min (IQ2_XXS) or
@@ -31,7 +32,7 @@
 stable-diffusion.cpp on the PS5 GPU — a native title running ggml-vulkan on RADV, with an
 OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 
-> **Status: 2.2.1.** The title runs the server, the web UI, the model downloader and the TV
+> **Status: 2.2.2.** The title runs the server, the web UI, the model downloader and the TV
 > dashboard on the console, with features from LoRAs to inpainting, ControlNet, video and
 > reference-image editing. The measurements are in [docs/CONSOLE.md](docs/CONSOLE.md).
 >

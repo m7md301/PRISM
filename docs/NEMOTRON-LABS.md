@@ -172,3 +172,15 @@ grid in `stage0/eval_iq2xxs/01_cat.json`), then M2 (the largest), M3, M4.
   The same seed gives the same PNG (checked: seed 42, apple, same sha256).
 - The Create tab shows the Labs form only while the engine is the loaded model
   (`body.nemo-mode`); Ctrl+Enter runs the Labs job there.
+
+
+## 2.2.2 — decoder threads (2026-12-27)
+
+- L24SQ decoder: `ggml_backend_cpu_set_n_threads(..., 8)` (the console reports 16
+  logical CPUs; 16 threads starved the HTTP API, 8 is the cap). Decoder stage
+  **50.1 s → 38.9 s** (weights load 14.7 s + compute 24.2 s, was ~35 s);
+  IQ3_XXS_S end to end **215.7 s → 207.5 s** (3.46 min). Same seed, same PNG
+  (identical sha256).
+- Tried and reverted: F16 weights for the 2-D tensors (the CPU decode never
+  finished — 5+ min after "graph compute start"); llama context n_threads 4 → 16
+  (no AR gain: 165.6 → 168.4 s).
