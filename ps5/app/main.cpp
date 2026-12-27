@@ -1214,6 +1214,7 @@ void run_server() {
             plan = standby_plan();
         }
         force_standby = false;
+        if (!standby) nemotron::release_model();  // a diffusion model takes the pool: drop the cached AR model
         const bool        ok   = load_plan(plan, standby);
         const std::string port = std::to_string(g_server_port.load());
         if (g_quit_requested || g_server_done) {
@@ -2700,6 +2701,9 @@ extern "C" int sd_app_request(const char * method, const char * path, const char
                 out    = models_json(library(), id, id, false);
                 status = 200;
             }
+        } else if (nemotron_labs::busy) {
+            out    = error_json("a Nemotron job is running; wait until it finishes", "conflict");
+            status = 409;
         } else {
             status = ask_switch(id, out);
         }

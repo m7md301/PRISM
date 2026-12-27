@@ -42,6 +42,10 @@ struct TokenResult {
 // caller then has the pool for the decoder).
 TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_t seed);
 
+// Frees the AR model kept between jobs. The switch loop calls it before a
+// diffusion model takes the pool; a job in flight defers the free to its end.
+void release_model();
+
 // Decodes the grid with the L24SQ decoder and writes a PNG. Returns false and
 // sets err on failure (missing weights/tensors, wrong grid, ...).
 bool decode_png(const std::string &safetensors, const std::vector<int32_t> &codes, int gh, int gw,

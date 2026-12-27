@@ -184,3 +184,24 @@ grid in `stage0/eval_iq2xxs/01_cat.json`), then M2 (the largest), M3, M4.
 - Tried and reverted: F16 weights for the 2-D tensors (the CPU decode never
   finished — 5+ min after "graph compute start"); llama context n_threads 4 → 16
   (no AR gain: 165.6 → 168.4 s).
+
+## 2.2.3 — the AR model stays loaded; HTTP 0 is not a failed job (2026-12-27)
+
+- **Memory**: every `generate()` loaded and freed the 30B GGUF again, and the
+  Vulkan pool lost ~80–100 MiB per run (`mem after model` 8059 → `after
+  model_free` 10902 of 11001 MiB free): the 2nd–3rd image failed with
+  `llama_init_from_model failed`. The model (and its tokenizer) now stays
+  cached across jobs; only the context is created and freed per image (on the
+  second run the pool came back to its post-load value: `after model` 7953 →
+  `after llama_free` 7953 MiB free). Measured on console: start 10887 → after
+  model 7953 → after context 190 → after llama_free 7953 MiB free; the next
+  job's context still fits.
+  The switch loop drops the cached model before a diffusion model loads, and a
+  model switch while a Labs job is running is refused with 409.
+- **UI**: `HTTP 0` is an XHR that died on the wire (sleeping tab, dropped
+  socket). The Labs poll now retries up to 20 times (2 s apart) before showing
+  an error, and a lost POST reply is checked with a GET (and retried once)
+  instead of declaring the job failed while the server is still generating.
+- `nemotron.log` gets `mem <tag>: N MiB free of 11712 MiB` around the job's
+  stages. Console numbers for this build: seed 42 apple, IQ3_XXS_S: AR 165.2 s
+  + decode 39.4 s = 204.6 s (3.4 min).

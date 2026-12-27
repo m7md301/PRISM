@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
+#include <mutex>
 #include <thread>
 
 // ggml-vulkan's device heap numbers (the symbol is lcx_ like the rest of the
@@ -67,6 +68,44 @@ void log_free_mem(const char * tag) {
 }
 
 namespace {
+// The AR model is kept across jobs (2026-12-27): loading and freeing it every
+// time left ~80-100 MiB of the Vulkan pool behind per run, so the second or
+// third job failed to init (llama_init_from_model failed). A job takes it from
+// here; the switch loop drops it before a diffusion model takes the pool.
+std::mutex    g_model_mu;
+llama_model * g_model = nullptr;
+std::string   g_model_path;
+bool          g_model_busy = false;
+bool          g_model_drop = false;
+
+void finish_job() {
+    std::lock_guard<std::mutex> lock(g_model_mu);
+    g_model_busy = false;
+    if (g_model_drop) {
+        g_model_drop = false;
+        if (g_model != nullptr) {
+            llama_model_free(g_model);
+            g_model = nullptr;
+            g_model_path.clear();
+        }
+    }
+}
+}  // namespace
+
+void release_model() {
+    std::lock_guard<std::mutex> lock(g_model_mu);
+    if (g_model_busy) {
+        g_model_drop = true;
+        return;
+    }
+    if (g_model != nullptr) {
+        llama_model_free(g_model);
+        g_model = nullptr;
+        g_model_path.clear();
+    }
+}
+
+namespace {
 
 constexpr int32_t k_img_start = 131072;
 constexpr int32_t k_img_end   = 131073;
@@ -117,14 +156,34 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     };
     mp.tensor_buft_overrides = k_exps_override;
 
-    llama_model * model = llama_model_load_from_file(gguf.c_str(), mp);
+    llama_model * model = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g_model_mu);
+        g_model_busy = true;
+        if (g_model != nullptr && g_model_path != gguf) {
+            llama_model_free(g_model);
+            g_model = nullptr;
+            g_model_path.clear();
+        }
+        if (g_model == nullptr) {
+            g_model = llama_model_load_from_file(gguf.c_str(), mp);
+            if (g_model != nullptr) g_model_path = gguf;
+        }
+        model = g_model;
+    }
     nlog("generate: llama_model_load_from_file -> %p", (const void *)model);
     if (model != nullptr) log_free_mem("after model");
     if (model == nullptr) {
         r.error = "cannot load " + gguf;
-        llama_backend_free();
+        finish_job();
         return r;
     }
+    struct JobEnd {
+        ~JobEnd() {
+            finish_job();
+            log_free_mem("after job");
+        }
+    } job_end;
 
     llama_context_params cp = llama_context_default_params();
     cp.n_ctx = k_ctx;
@@ -141,8 +200,10 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     if (ctx == nullptr) {
         r.error = "llama_init_from_model failed (context of " + std::to_string(k_ctx) + ", cache of " +
                   std::to_string(k_moe_cache >> 20) + " MiB)";
-        llama_model_free(model);
-        llama_backend_free();
+        {
+            std::lock_guard<std::mutex> lock(g_model_mu);
+            g_model_drop = true;
+        }
         return r;
     }
 
@@ -173,8 +234,6 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     if (n <= 0) {
         r.error = "tokenize failed";
         llama_free(ctx);
-        llama_model_free(model);
-        llama_backend_free();
         return r;
     }
     ids.resize((size_t)n);
@@ -186,8 +245,6 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
         if (hn <= 0) {
             r.error = "tokenize size header failed";
             llama_free(ctx);
-            llama_model_free(model);
-            llama_backend_free();
             return r;
         }
         ids.push_back(k_img_start);
@@ -258,10 +315,6 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     log_free_mem("before free");
     llama_free(ctx);
     log_free_mem("after llama_free");
-    llama_model_free(model);
-    log_free_mem("after model_free");
-    llama_backend_free();
-    log_free_mem("after backend_free");
 
     const auto t1 = std::chrono::steady_clock::now();
     r.seconds = std::chrono::duration<double>(t1 - t0).count();
