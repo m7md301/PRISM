@@ -1117,12 +1117,19 @@ bool load_plan(const ServerPlan & plan, bool standby) {
         line += " " + plan.args[i];
     }
     std::printf("%s\n", line.c_str());
-    g_status.set_model(plan.name);
     g_status.set_port(g_server_port.load());
-    if (standby) {
-        set_phase("Starting without a model", "the web UI on port " + std::to_string(g_server_port.load()));
+    if (standby && g_nemotron_engine) {
+        // The Labs engine is the model: the diffusion server runs with none to
+        // unload, but the TV dashboard must name what is actually in use.
+        g_status.set_model("Nemotron-Labs-Image 30B-A3B (Labs)");
+        set_phase("Ready", "Nemotron Labs: send a prompt from the web UI or an API client");
     } else {
-        set_phase("Loading the model", plan.name + ", then the API on port " + std::to_string(g_server_port.load()));
+        g_status.set_model(plan.name);
+        if (standby) {
+            set_phase("Starting without a model", "the web UI on port " + std::to_string(g_server_port.load()));
+        } else {
+            set_phase("Loading the model", plan.name + ", then the API on port " + std::to_string(g_server_port.load()));
+        }
     }
     {
         std::lock_guard<std::mutex> lock(g_model_mutex);
@@ -2535,6 +2542,10 @@ void start(const std::string & prompt, uint32_t seed) {
     total_seconds = 0;
     image.clear();
     error.clear();
+    // The Labs jobs are the only jobs this server runs while it is in standby:
+    // keep the dashboard on the engine (name, done image) instead of "no model".
+    g_status.set_model("Nemotron-Labs-Image 30B-A3B (Labs)");
+    g_status.set_phase("Generating", prompt);
     const std::string gpath = gguf();
     std::thread([prompt, seed, gpath] {
         const auto t0 = std::chrono::steady_clock::now();
@@ -2545,6 +2556,7 @@ void start(const std::string & prompt, uint32_t seed) {
             busy  = false;
             stage = "error";
             error = r.error;
+            g_status.set_phase("Generation failed", r.error);
             return;
         }
         {
@@ -2571,6 +2583,9 @@ void start(const std::string & prompt, uint32_t seed) {
         }
         if (ok) {
             g_status.set_result(path);
+            g_status.set_phase("Done", path);
+        } else {
+            g_status.set_phase("Generation failed", err);
         }
     }).detach();
 }

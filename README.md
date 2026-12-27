@@ -22,8 +22,10 @@
 > **2.2.4**: the decoder's cos/sin tables (16 MiB each) are written straight into the graph's
 > tensors instead of two `std::vector<float>`s — the 32 MiB the libc kept after freeing them
 > was the decoder's per-image leak (~40 MiB a job). The pool now stays level between jobs.
-> The TV dashboard no longer says "Loading the model" in standby (it reads "No model loaded"
-> and points to Models), and its CPU/GPU footer labels the job share "GPU busy".
+> The TV dashboard now names the model in use while the diffusion server is in standby: with
+> Nemotron Labs picked it shows "Nemotron-Labs-Image 30B-A3B (Labs)" and Ready/Generating/Done
+> instead of "no model" under a false "Loading the model"; a real standby reads "No model
+> loaded", and the footer's job-share reading is labelled "GPU busy".
 > **2.2.3**: the Nemotron AR model stays loaded between jobs — the pool no longer
 > leaks ~80–100 MiB per image (the third job used to fail to init); the Labs form retries
 > an HTTP 0 blip instead of dropping a job that is still running.
