@@ -22,6 +22,14 @@
 namespace fs = std::filesystem;
 
 namespace ps5sd {
+
+// Labs: the Nemotron engine as the active "model" (models/active with one of
+// its ids). The diffusion model is unloaded when it is picked; models_json
+// reports it active and loaded while this is set. Defined here so the host
+// tests that link this file have them (main.cpp reads the same, models.hpp).
+bool        g_nemotron_engine = false;
+std::string g_nemotron_id;    // the quant as the engine id ("" → kNemotronModelId)
+std::string g_nemotron_file;  // the GGUF of that quant ("" → the default quant's)
 namespace {
 
 // Only the error_code overloads: on the console stat("") fails with EINVAL,
@@ -1044,6 +1052,7 @@ std::string models_json(const ModelLibrary & library, const std::string & active
         act       = g_nemotron_id.empty() ? kNemotronModelId : g_nemotron_id;
         lod       = act;
         switching = false;
+        standby   = false;  // the engine is the loaded "model" (the diffusion one is unloaded)
     }
     nlohmann::json out = { { "active", act }, { "loaded", lod }, { "switching", switching },
                            { "standby", standby }, { "load_error", load_error_json() }, { "models", list } };

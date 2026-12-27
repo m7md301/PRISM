@@ -171,14 +171,6 @@ void sd_server_set_preset_extras(int clip_skip, const char * prompt_starter, con
 int sd_server_jobs_pending(void);
 }
 
-// Labs: Nemotron-Labs-Image is the active "model" (models/active with its id).
-// The diffusion model stays loaded; models_json reports the Labs engine while
-// this is set. ps5sd, as models.hpp declares them: models.cpp reads the same.
-namespace ps5sd {
-bool g_nemotron_engine = false;
-std::string g_nemotron_id;    // the quant as the engine id ("" → kNemotronModelId)
-std::string g_nemotron_file;  // the GGUF of that quant ("" → nemotron_labs::kGguf)
-}  // namespace ps5sd
 
 namespace {
 
@@ -386,6 +378,9 @@ std::atomic<bool> g_quit_file{false};  // kQuit seen by watch_quit_file()
 // and over once it is ready or has failed (switching). g_switch_cv wakes the
 // worker for a switch, a quit and the server's end.
 std::atomic<bool>       g_switch_pending{false};
+// The Labs engine was picked: the switch unloads the diffusion model (standby),
+// so the expert cache has the whole pool (models/active).
+std::atomic<bool>       g_engine_unload{false};
 std::atomic<bool>       g_switching{false};
 std::mutex              g_switch_mutex;
 std::condition_variable g_switch_cv;
@@ -1208,7 +1203,8 @@ void run_server() {
         std::string error;
         ServerPlan  plan;
         const bool  moving  = g_hold_standby;
-        const bool  standby = force_standby || moving || !server_plan(plan, error);
+        const bool  engine_unload = g_engine_unload.exchange(false);
+        const bool  standby = force_standby || moving || engine_unload || !server_plan(plan, error);
         if (standby) {
             // No model yet (a fresh install), or model.txt names one that is
             // gone or does not load: the web UI without one, to fetch or pick one.
@@ -1227,7 +1223,7 @@ void run_server() {
             set_phase("Moving the models", "No images until they are moved");
         } else if (ok && standby) {
             set_phase("No model loaded", "Web UI on port " + port + ": download or pick one under Models");
-            notify_outcome(("PRISM: no model loaded; web UI on port " + port + ", tab Models").c_str());
+            if (!engine_unload) notify_outcome(("PRISM: no model loaded; web UI on port " + port + ", tab Models").c_str());
         } else if (ok) {
             {
                 std::lock_guard<std::mutex> lock(g_model_mutex);
@@ -2689,6 +2685,17 @@ extern "C" int sd_app_request(const char * method, const char * path, const char
                 g_nemotron_id     = id;
                 g_nemotron_file   = nemo_path;
                 g_status.set_model("Nemotron-Labs-Image 30B-A3B (Labs)");
+                // one model at a time: unload the diffusion model, the Lab's
+                // expert cache gets the memory (docs/NEMOTRON-LABS.md)
+                if (!g_standby && !g_switching && !g_switch_pending) {
+                    g_engine_unload = true;
+                    {
+                        std::lock_guard<std::mutex> lock(g_switch_mutex);
+                        g_switching      = true;
+                        g_switch_pending = true;
+                    }
+                    g_switch_cv.notify_all();
+                }
                 publish_model_state();
                 out    = models_json(library(), id, id, false);
                 status = 200;
