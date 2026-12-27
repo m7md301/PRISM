@@ -153,3 +153,22 @@ grid in `stage0/eval_iq2xxs/01_cat.json`), then M2 (the largest), M3, M4.
 - **Limits**: text-to-image only, no image editing. The NVIDIA OneWay **non-commercial**
   licence keeps this a Labs feature. IQ4_NL (19.6 GB) ran at 3.15 tok/s at a 6 GB expert
   cache in the probe (≈22 min an image) — not exposed.
+
+
+## 2.2.1 — the engine as a model in the list (2026-12-27)
+
+- **One family in the picker.** Every `*.gguf` in `/data/PS5SD/models/nemotron/` comes out of
+  `GET /ps5sd/v1/app/models` as an engine entry (`"kind": "engine"`, `"engine": "nemotron"`,
+  `"quant"`): the first file is the model `Nemotron-Labs-Image 30B-A3B` (`nemotron-labs-image-30b`),
+  the others are its variants with `"base"` set and the quant in the name (`…, IQ2_XXS`). The
+  model is picked by quant: **IQ3_XXS_S** is the plain-name default (its owner's pick), else
+  IQ2_XXS, else the first file.
+- **`POST /ps5sd/v1/app/models/active` with an engine id** switches with no sd.cpp load: the
+  engine is reported active and loaded, and the diffusion model is unloaded (standby) so one
+  model is in the pool at a time. Picking a diffusion model again switches back.
+- **The expert cache is 7000 MiB** (was 6000). With the diffusion model unloaded and the
+  IQ3_XXS_S file (15.5 GB): AR 4096 tokens in **165.6 s (24.7 tok/s)**, decode ~50 s,
+  **215.7 s (3.6 min) per image** — against 211.7 s / 261.9 s at 6000 MiB with moss loaded.
+  The same seed gives the same PNG (checked: seed 42, apple, same sha256).
+- The Create tab shows the Labs form only while the engine is the loaded model
+  (`body.nemo-mode`); Ctrl+Enter runs the Labs job there.
