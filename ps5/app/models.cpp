@@ -923,10 +923,16 @@ static std::vector<NemoQuant> nemotron_quants() {
         if (n.rfind(pre, 0) == 0 && n.size() > pre.size()) n = n.substr(pre.size());
         return n;
     };
-    int main_i = 0;
-    for (int i = 0; i < (int) names.size(); i++) {
-        if (label_of(names[i]).find("IQ2_XXS") != std::string::npos) { main_i = i; break; }
+    // the default (the plain-name entry): IQ3_XXS_S when it is there (its owner's pick,
+    // 2026-12-27), else IQ2_XXS, else the first file
+    int main_i = -1;
+    for (int i = 0; i < (int) names.size() && main_i < 0; i++) {
+        if (label_of(names[i]) == "IQ3_XXS_S") main_i = i;
     }
+    for (int i = 0; i < (int) names.size() && main_i < 0; i++) {
+        if (label_of(names[i]).find("IQ2_XXS") != std::string::npos) main_i = i;
+    }
+    if (main_i < 0) main_i = 0;
     for (int i = 0; i < (int) names.size(); i++) {
         NemoQuant q;
         q.label = label_of(names[i]);
@@ -936,6 +942,14 @@ static std::vector<NemoQuant> nemotron_quants() {
         out.push_back(q);
     }
     return out;
+}
+
+// The default quant's GGUF (the family's main entry), "" when there is none.
+std::string nemotron_default_gguf() {
+    for (const NemoQuant & q : nemotron_quants()) {
+        if (q.main) return q.path;
+    }
+    return "";
 }
 
 // The quant a Nemotron model id names: its file path. False for any other id.

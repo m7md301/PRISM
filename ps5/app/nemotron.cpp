@@ -64,7 +64,7 @@ constexpr int k_ctx     = 8192;
 constexpr int k_batch   = 2048;
 constexpr int k_ubatch  = 512;
 constexpr int k_max_new = 4352;  // 1024x1024 = 64*(64+1) = 4160 codes+markers + headroom
-constexpr size_t k_moe_cache = (size_t)6000 * 1024 * 1024;  // PS5LM's app-args: --moe-cache-mib 6000
+constexpr size_t k_moe_cache = (size_t)7000 * 1024 * 1024;  // raised from 6000 (2026-12-27): the pool has ~10.7 GiB free with moss loaded
 
 const char *k_system =
     "Generate an image matching the requested resolution by detailing the color, "

@@ -2505,7 +2505,9 @@ constexpr const char * kTokenizer = "/data/PS5SD/nemotron/Nemotron-Labs-Image-To
 
 // The GGUF of the quant picked in the model list (models/active), else IQ2_XXS.
 std::string gguf() {
-    return ps5sd::g_nemotron_file.empty() ? std::string(kGguf) : ps5sd::g_nemotron_file;
+    if (!ps5sd::g_nemotron_file.empty()) return ps5sd::g_nemotron_file;
+    const std::string d = ps5sd::nemotron_default_gguf();  // the main entry: IQ3_XXS_S, else IQ2_XXS
+    return d.empty() ? std::string(kGguf) : d;
 }
 
 std::mutex  mu;

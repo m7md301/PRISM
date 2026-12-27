@@ -180,6 +180,7 @@ extern bool g_nemotron_engine;
 extern std::string g_nemotron_id;    // the quant's engine id ("" → kNemotronModelId)
 extern std::string g_nemotron_file;  // its GGUF ("" → the one in app's nemotron_labs)
 bool nemotron_resolve(const std::string & id, std::string & path);
+std::string nemotron_default_gguf();
 
 // {"deleted": [...], "kept": [...]} with the library as models_json gives it.
 std::string removed_json(const ModelLibrary & library, const std::vector<std::string> & deleted,
