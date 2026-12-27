@@ -10,6 +10,12 @@
 #include <cstdio>
 #include <thread>
 
+// ggml-vulkan's device heap numbers (the symbol is lcx_ like the rest of the
+// embedded llama.cpp, see nemotron_lcx.h). get_device_count initializes the
+// instance, so the query is safe as soon as the backend is loaded.
+extern "C" int  lcx_ggml_backend_vk_get_device_count(void);
+extern "C" void lcx_ggml_backend_vk_get_device_memory(int device, size_t * free, size_t * total);
+
 namespace nemotron {
 
 namespace {
@@ -53,6 +59,13 @@ void nlog(const char * fmt, ...) {
     fputc('\n', f);
 }
 
+void log_free_mem(const char * tag) {
+    if (lcx_ggml_backend_vk_get_device_count() <= 0) return;
+    size_t free = 0, total = 0;
+    lcx_ggml_backend_vk_get_device_memory(0, &free, &total);
+    nlog("mem %-16s: %6zu MiB free of %zu MiB", tag, free >> 20, total >> 20);
+}
+
 namespace {
 
 constexpr int32_t k_img_start = 131072;
@@ -88,6 +101,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     llama_log_set(llama_log_bridge, nullptr);
     llama_backend_init();
     nlog("generate: llama_backend_init done");
+    log_free_mem("after backend");
 
     llama_model_params mp = llama_model_default_params();
     mp.n_gpu_layers = 999;
@@ -105,6 +119,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
 
     llama_model * model = llama_model_load_from_file(gguf.c_str(), mp);
     nlog("generate: llama_model_load_from_file -> %p", (const void *)model);
+    if (model != nullptr) log_free_mem("after model");
     if (model == nullptr) {
         r.error = "cannot load " + gguf;
         llama_backend_free();
@@ -122,6 +137,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
 
     llama_context * ctx = llama_init_from_model(model, cp);
     nlog("generate: llama_init_from_model -> %p", (const void *)ctx);
+    if (ctx != nullptr) log_free_mem("after context");
     if (ctx == nullptr) {
         r.error = "llama_init_from_model failed (context of " + std::to_string(k_ctx) + ", cache of " +
                   std::to_string(k_moe_cache >> 20) + " MiB)";
@@ -200,6 +216,7 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
         off += k;
     }
     nlog("generate: prompt decode %s", failed ? "FAILED" : "ok");
+    log_free_mem("after prompt");
 
     if (!failed) {
         llama_sampler * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
@@ -238,9 +255,13 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     }
 
     llama_batch_free(batch);
+    log_free_mem("before free");
     llama_free(ctx);
+    log_free_mem("after llama_free");
     llama_model_free(model);
+    log_free_mem("after model_free");
     llama_backend_free();
+    log_free_mem("after backend_free");
 
     const auto t1 = std::chrono::steady_clock::now();
     r.seconds = std::chrono::duration<double>(t1 - t0).count();

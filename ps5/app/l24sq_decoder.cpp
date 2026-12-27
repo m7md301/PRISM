@@ -133,6 +133,7 @@ bool decode_png(const std::string & safetensors, const std::vector<int32_t> & co
     }
     const int64_t N = (int64_t)gh * gw;
     const int64_t D = 1024, MLP = 2752, FFN = 3072;
+    log_free_mem("before decode");
 
     Weights w;
     nlog("decode: open %s", safetensors.c_str());
@@ -366,6 +367,7 @@ bool decode_png(const std::string & safetensors, const std::vector<int32_t> & co
             err = "cannot write " + out_png;
             return false;
         }
+        log_free_mem("after decode");
     }
     return true;
 }

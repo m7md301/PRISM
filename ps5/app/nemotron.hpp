@@ -24,6 +24,11 @@ namespace nemotron {
 // has no other console for the AR thread).
 void nlog(const char * fmt, ...) __attribute__((format(printf, 1, 2)));
 
+// The Vulkan heap as the driver reports it, one nlog line. The AR engine and
+// the CPU decoder take and release memory; a run that leaves memory behind is
+// what fills the pool after a few jobs (2026-12-27).
+void log_free_mem(const char * tag);
+
 struct TokenResult {
     bool ok = false;
     std::string error;

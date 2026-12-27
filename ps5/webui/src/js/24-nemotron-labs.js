@@ -7,6 +7,8 @@
   var box = $('nemotron-box');
   if (!box) return;
   var timer = 0;
+  var poll_fails = 0;   // HTTP 0 = the request died on the wire (sleeping tab,
+                        // a dropped socket), not the job: keep asking a while
 
   function errText(s, code) {
     if (s && typeof s === 'object') {
@@ -41,10 +43,32 @@
 
   function poll() {
     req('GET', '/ps5sd/v1/app/nemotron', null, function (code, s) {
+      if (code === 0 && poll_fails < 20) { poll_fails++; timer = setTimeout(poll, 2000); return; }
       if (code !== 200) { text($('nemo-status'), 'Error: ' + errText(s, code)); $('nemo-go').disabled = false; return; }
+      poll_fails = 0;
       draw(s);
       if (s && s.busy) { timer = setTimeout(poll, 3000); }
       else { $('nemo-go').disabled = false; }
+    });
+  }
+
+  // A POST whose reply was lost may still have started the job (the server
+  // answers 202 and the AR runs for minutes): look before trying again.
+  function postJob(body, tries) {
+    req('POST', '/ps5sd/v1/app/nemotron', body, function (code, s) {
+      if (code === 202) { draw(s); timer = setTimeout(poll, 1500); return; }
+      if (code === 0 && tries > 0) {
+        poll_fails = 0;
+        timer = setTimeout(function () {
+          req('GET', '/ps5sd/v1/app/nemotron', null, function (gc, gs) {
+            if (gc === 200 && gs && gs.busy) { draw(gs); timer = setTimeout(poll, 1500); return; }
+            postJob(body, tries - 1);
+          });
+        }, 1500);
+        return;
+      }
+      $('nemo-go').disabled = false;
+      text($('nemo-status'), 'Error: ' + errText(s, code));
     });
   }
 
@@ -57,11 +81,8 @@
     $('nemo-go').disabled = true;
     $('nemo-image').style.display = 'none';
     text($('nemo-status'), 'Starting…');
-    req('POST', '/ps5sd/v1/app/nemotron', body, function (code, s) {
-      if (code === 202) { draw(s); timer = setTimeout(poll, 1500); return; }
-      $('nemo-go').disabled = false;
-      text($('nemo-status'), 'Error: ' + errText(s, code));
-    });
+    poll_fails = 0;
+    postJob(body, 1);
   });
 
   // The Labs engine is a model in the picker now (engine "nemotron", GET
