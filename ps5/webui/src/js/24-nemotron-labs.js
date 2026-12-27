@@ -80,9 +80,11 @@
         status('Decoding the image…');
         progress(0.86);
       } else {
-        var sec = s.ar_seconds || 0;
+        // the server only knows ar_seconds when the AR pass has ended: while it
+        // runs, use this page's clock for the line and the bar
+        var sec = s.ar_seconds || (new Date().getTime() - st.t0) / 1000;
         status('Generating visual tokens… ' + Math.round(sec) + ' s');
-        progress(Math.min(0.78, 0.05 + sec / 175 * 0.73));
+        progress(Math.min(0.78, 0.05 + sec / 170 * 0.73));
       }
       nemo.timer = setTimeout(function () { nemoPoll(token); }, 2000);
       return;
