@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
+#include <thread>
 
 namespace nemotron {
 
@@ -118,6 +119,15 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
     cp.type_k = GGML_TYPE_Q8_0;
     cp.type_v = GGML_TYPE_Q8_0;
     cp.moe_cache_size = k_moe_cache;
+    {
+        // llama_context_default_params leaves 4 threads (GGML_DEFAULT_N_THREADS);
+        // the console has more cores: give the CPU side of the decode all of them.
+        unsigned hc = std::thread::hardware_concurrency();
+        int      nt = hc > 0 ? (int) hc : 4;
+        if (nt > 16) nt = 16;
+        cp.n_threads       = nt;
+        cp.n_threads_batch = nt;
+    }
 
     llama_context * ctx = llama_init_from_model(model, cp);
     nlog("generate: llama_init_from_model -> %p", (const void *)ctx);
