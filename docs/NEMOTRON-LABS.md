@@ -205,3 +205,15 @@ grid in `stage0/eval_iq2xxs/01_cat.json`), then M2 (the largest), M3, M4.
 - `nemotron.log` gets `mem <tag>: N MiB free of 11712 MiB` around the job's
   stages. Console numbers for this build: seed 42 apple, IQ3_XXS_S: AR 165.2 s
   + decode 39.4 s = 204.6 s (3.4 min).
+
+## 2.2.4 — the decoder gives its memory back (2026-12-28)
+
+- The remaining ~40 MiB/job was the decoder's two `std::vector<float>` cos/sin
+  tables: 64 x 16 x 4096 floats = 16 MiB each, freed through the libc, which
+  kept the 32 MiB. They are now written straight into the graph's `t_cos` /
+  `t_sin` tensors (the same values, same order — the PNG is bit-identical),
+  so no heap allocation of that size exists to keep. `nemotron.log` now logs
+  `mem after decode free` (after the graph's weights, 1.35 GB, are freed too).
+- Result: the free pool after a job matches the pool before it
+  (`after llama_free` = `after decode free` within a few MiB), so a Labs session
+  no longer walks down the ~170 MiB of headroom that 2.2.3 had.

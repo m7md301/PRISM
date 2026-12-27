@@ -181,28 +181,8 @@ bool decode_png(const std::string & safetensors, const std::vector<int32_t> & co
     }
 
     nlog("decode: weights loaded");
-    // ---- cos/sin [64, 16*N] and the rotate_half_2d permutation P [64,64] ----
-    std::vector<float> cosb((size_t)HD * HEADS * N), sinb((size_t)HD * HEADS * N);
-    {
-        const int dim_half = (int)HD / 2, dim_quarter = (int)HD / 4;
-        const double theta = 10000.0;
-        double inv_freq[16];
-        for (int j = 0; j < dim_quarter; j++) inv_freq[j] = 1.0 / pow(theta, (2.0 * j) / dim_half);
-        for (int64_t t = 0; t < N; t++) {
-            int hh = (int)(t / gw), ww = (int)(t % gw);
-            for (int h = 0; h < HEADS; h++) {
-                int64_t col = h + HEADS * t;
-                for (int d = 0; d < HD; d++) {
-                    int half = d / dim_half;
-                    int dd = d % dim_half;
-                    int j = dd % dim_quarter;
-                    double ang = (half == 0 ? hh : ww) * inv_freq[j];
-                    cosb[(size_t)(col * HD + d)] = (float)cos(ang);
-                    sinb[(size_t)(col * HD + d)] = (float)sin(ang);
-                }
-            }
-        }
-    }
+    // ---- cos/sin are written straight into t_cos/t_sin (see below); only the
+    // rotate_half_2d permutation P [64,64] is built here. ----
     std::vector<float> Pmat(64 * 64, 0.0f);
     for (int half = 0; half < 2; half++) {
         int b = half * 32;
@@ -333,8 +313,31 @@ bool decode_png(const std::string & safetensors, const std::vector<int32_t> & co
             return false;
         }
         for (int64_t i = 0; i < N; i++) ((int32_t *)t_codes->data)[i] = codes[(size_t)i];
-        memcpy(t_cos->data, cosb.data(), cosb.size() * 4);
-        memcpy(t_sin->data, sinb.data(), sinb.size() * 4);
+        // cos/sin [64, 16*N] (16 MiB each): written directly into the graph's
+        // tensors. They used to be two std::vector<float>s, and the 32 MiB the
+        // libc kept after freeing them was the decoder's per-image leak.
+        {
+            float * cosd = (float *)t_cos->data;
+            float * sind = (float *)t_sin->data;
+            const int dim_half = (int)HD / 2, dim_quarter = (int)HD / 4;
+            const double theta = 10000.0;
+            double inv_freq[16];
+            for (int j = 0; j < dim_quarter; j++) inv_freq[j] = 1.0 / pow(theta, (2.0 * j) / dim_half);
+            for (int64_t t = 0; t < N; t++) {
+                int hh = (int)(t / gw), ww = (int)(t % gw);
+                for (int h = 0; h < HEADS; h++) {
+                    int64_t col = h + HEADS * t;
+                    for (int d = 0; d < HD; d++) {
+                        int half = d / dim_half;
+                        int dd = d % dim_half;
+                        int j = dd % dim_quarter;
+                        double ang = (half == 0 ? hh : ww) * inv_freq[j];
+                        cosd[col * HD + d] = (float)cos(ang);
+                        sind[col * HD + d] = (float)sin(ang);
+                    }
+                }
+            }
+        }
         memcpy(t_P->data, Pmat.data(), Pmat.size() * 4);
 
         nlog("decode: graph compute start");
@@ -369,6 +372,11 @@ bool decode_png(const std::string & safetensors, const std::vector<int32_t> & co
         }
         log_free_mem("after decode");
     }
+    if (g.galloc) { ggml_gallocr_free(g.galloc); g.galloc = nullptr; }
+    if (g.backend) { ggml_backend_free(g.backend); g.backend = nullptr; }
+    if (g.gctx) { ggml_free(g.gctx); g.gctx = nullptr; }
+    if (g.wctx) { ggml_free(g.wctx); g.wctx = nullptr; }
+    log_free_mem("after decode free");
     return true;
 }
 
