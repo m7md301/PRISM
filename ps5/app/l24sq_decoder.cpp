@@ -152,42 +152,28 @@ bool decode_png(const std::string & safetensors, const std::vector<int32_t> & co
     {
         std::vector<char> buf(1 << 20);
         for (auto & kv : w.m) {
-            const size_t n = (size_t)kv.second.ne0 * (size_t)kv.second.ne1;
-            // The big 2-D weights go to F16: half the bytes the CPU reads per matmul
-            // (1.33 GB -> 0.67 GB). The codebook stays F32 (get_rows) and so do 1-D tensors.
-            const bool    f16 = kv.second.ne1 > 1 && n >= 65536 && kv.first.rfind("quantize.embedding", 0) != 0;
-            const ggml_type ty = kv.second.ne1 == 1 ? GGML_TYPE_F32 : (f16 ? GGML_TYPE_F16 : GGML_TYPE_F32);
-            ggml_tensor * t = kv.second.ne1 == 1 ? ggml_new_tensor_1d(g.wctx, ty, kv.second.ne0)
-                                                 : ggml_new_tensor_2d(g.wctx, ty, kv.second.ne0, kv.second.ne1);
+            ggml_tensor * t = kv.second.ne1 == 1 ? ggml_new_tensor_1d(g.wctx, GGML_TYPE_F32, kv.second.ne0)
+                                                 : ggml_new_tensor_2d(g.wctx, GGML_TYPE_F32, kv.second.ne0, kv.second.ne1);
             if (!t) {
                 err = "no memory for a decoder tensor";
                 return false;
             }
+            const size_t nbytes = (size_t)kv.second.ne0 * (size_t)kv.second.ne1 * 4;
             if (fseeko(w.f, (off_t)(w.data0 + kv.second.off), SEEK_SET) != 0) {
                 err = "seek failed for " + kv.first;
                 return false;
             }
-            const size_t nbytes = n * 4;
-            if (f16) {
-                std::vector<float> src(n);
-                if (fread(src.data(), 1, nbytes, w.f) != nbytes) {
+            char * dst  = (char *)t->data;
+            size_t left = nbytes;
+            while (left > 0) {
+                const size_t chunk = std::min(left, buf.size());
+                if (fread(buf.data(), 1, chunk, w.f) != chunk) {
                     err = "short read for " + kv.first;
                     return false;
                 }
-                ggml_fp32_to_fp16_row(src.data(), (ggml_fp16_t *)t->data, (int64_t)n);
-            } else {
-                char * dst  = (char *)t->data;
-                size_t left = nbytes;
-                while (left > 0) {
-                    const size_t chunk = std::min(left, buf.size());
-                    if (fread(buf.data(), 1, chunk, w.f) != chunk) {
-                        err = "short read for " + kv.first;
-                        return false;
-                    }
-                    memcpy(dst, buf.data(), chunk);
-                    dst += chunk;
-                    left -= chunk;
-                }
+                memcpy(dst, buf.data(), chunk);
+                dst += chunk;
+                left -= chunk;
             }
             T[kv.first] = t;
         }
@@ -332,11 +318,13 @@ bool decode_png(const std::string & safetensors, const std::vector<int32_t> & co
         }
         {
             // the decoder ran with the CPU backend's default 4 threads
+            // 16 threads (hardware_concurrency) was worse than useless: the console
+            // has 8 cores, so cap at 8.
             unsigned hc = std::thread::hardware_concurrency();
             int      nt = hc > 0 ? (int) hc : 4;
-            if (nt > 16) nt = 16;
+            if (nt > 8) nt = 8;
             ggml_backend_cpu_set_n_threads(g.backend, nt);
-            nlog("decode: CPU threads %d, weights %s", nt, "F16 for 2-D");
+            nlog("decode: CPU threads %d (F32 weights)", nt);
         }
         g.galloc = ggml_gallocr_new(ggml_backend_get_default_buffer_type(g.backend));
         if (!g.galloc || !ggml_gallocr_alloc_graph(g.galloc, gf)) {
