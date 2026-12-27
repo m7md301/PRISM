@@ -36,7 +36,8 @@ OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 > reference-image editing. The measurements are in [docs/CONSOLE.md](docs/CONSOLE.md).
 >
 > Install: unpack the release's `PPSA99377.zip` into `/data/homebrew/` on the console (the zip holds
-> the `PPSA99377` folder) and let ShadowMountPlus scan, or install it from the homebrew store.
+> the `PPSA99377` folder) and let ShadowMountPlus scan, or install it from RecompStore
+> (<https://recompstore.com/game/PPSA99377>).
 >
 > Roadmap: [ROADMAP.md](ROADMAP.md).
 
