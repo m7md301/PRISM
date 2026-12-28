@@ -277,6 +277,9 @@ TokenResult generate(const std::string &gguf, const std::string &prompt, uint32_
 
     if (!failed) {
         llama_sampler * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        // top_k 250 trims the 327k vocabulary before sampling (issue #1, item 3): top_p 1.0
+        // never cuts the tail, so every token was drawn over the whole vocabulary.
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_k(250));
         llama_sampler_chain_add(smpl, llama_sampler_init_top_p(1.0f, 1));
         llama_sampler_chain_add(smpl, llama_sampler_init_temp(0.9f));
         llama_sampler_chain_add(smpl, llama_sampler_init_dist(seed));
