@@ -233,3 +233,14 @@ grid in `stage0/eval_iq2xxs/01_cat.json`), then M2 (the largest), M3, M4.
 - `/app/nemotron` reports `seed` too, so Use seed and the result subtitle show
   the seed the server actually used (random when the page sent one).
 - The footer's job-share reading is labelled GPU again (2.2.4 had said GPU busy).
+
+## 2.2.6 — top_k sampler (2026-12-28)
+
+- `nemotron.cpp`: the sampler chain gains `llama_sampler_init_top_k(250)` before
+  `top_p(1.0)` / `temp(0.9)` (audit item 3 — `top_p 1.0` never trimmed the 327k
+  vocabulary, so every token was drawn over all of it).
+- Console A/B, IQ3_XXS_S, 4096 tokens: with top_k, AR 237.6 s at a 96.44% expert
+  cache hit (154.8 s of that is expert reads) + 39.7 s decode = 277.6 s; the
+  previous run without it: 175.2 s AR at 98.04% (85.8 s reads) + 39.4 s decode.
+  Subtracting the reads, the non-I/O AR time is 82.8 s vs 89.4 s — the sampler
+  adds no measurable cost, and the wall time stays dominated by cache misses.
