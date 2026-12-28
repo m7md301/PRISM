@@ -24,6 +24,7 @@
 #define llama_sampler_chain_default_params lcx_llama_sampler_chain_default_params
 #define llama_sampler_chain_init           lcx_llama_sampler_chain_init
 #define llama_sampler_chain_add            lcx_llama_sampler_chain_add
+#define llama_sampler_init_top_k           lcx_llama_sampler_init_top_k
 #define llama_sampler_init_top_p           lcx_llama_sampler_init_top_p
 #define llama_sampler_init_temp            lcx_llama_sampler_init_temp
 #define llama_sampler_init_dist            lcx_llama_sampler_init_dist
