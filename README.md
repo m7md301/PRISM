@@ -19,6 +19,9 @@
 > model writes 1024×1024 as visual tokens with llama.cpp inside the title, and PRISM's L24SQ
 > decoder draws the PNG. Text-to-image only; NVIDIA OneWay non-commercial licence —
 > [docs/NEMOTRON-LABS.md](docs/NEMOTRON-LABS.md).
+> **2.2.11**: back to PS5_Mesa `1ba9874` with `patches/mesa` 0007 and 0010, after 2.2.10 tried
+> `25771336`: there the driver's free-memory report read 616 MB while the pool had 10.5 GiB free
+> (Ming-Image 0.2 then failed `out_of_memory` at 1024x1024; Klein 4B at 1024 still ran in 33 s).
 > **2.2.9**: the model list's family chip says Ming-Image, Ideogram 4.6 and Fibo 2.0 for their files
 > (they read Z-Image); the chip is the hint beside the model's name, not the model's own report.
 > **2.2.8**: Ming-Image 0.2 Design (the top open-weight model of Nov 2026) is in the catalog:
@@ -58,7 +61,7 @@
 stable-diffusion.cpp on the PS5 GPU — a native title running ggml-vulkan on RADV, with an
 OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 
-> **Status: 2.2.9.** The title runs the server, the web UI, the model downloader and the TV
+> **Status: 2.2.11.** The title runs the server, the web UI, the model downloader and the TV
 > dashboard on the console, with features from LoRAs to inpainting, ControlNet, video and
 > reference-image editing. The measurements are in [docs/CONSOLE.md](docs/CONSOLE.md).
 >
