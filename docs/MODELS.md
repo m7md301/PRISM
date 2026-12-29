@@ -309,8 +309,13 @@ encoder, retrained). The catalog has it under **Get more**, featured, 14.0 GB in
 The text encoder alone is 9.6 GB, so the weights do not fit the console's 10.84 GiB budget together; the
 plan puts them all on disk (`--params-backend disk`): each module is read in while it runs and dropped
 after, and the text encoder is read again for every prompt. The preset is the author's own recipe: 11
-steps, Euler, CFG 1, flow shift 6, 1024x1024. The model's card names 2048x2048 as its native size; the
-console at 1024x1024 [measured below].
+steps, Euler, CFG 1, flow shift 6, 1024x1024. The model's card names 2048x2048 as its native size.
+
+Measured on the console (2026-12-29): the first 1024x1024 image took 113 s (6.7 s of it reading the text
+encoder from disk, and one retry of the VAE decode in tiles after it ran out of memory), the next 102 s;
+after a request 1.97 of 11.44 GiB were free. Its source is on the console in
+`diffusion_models/Ming-Image-0.2-Design-Q4_K_M.gguf`, and the weights stay on disk, so the text encoder is
+read again for every prompt. It writes the text in the picture exactly (a poster test: "MOON CAFE").
 
 ### Anima
 

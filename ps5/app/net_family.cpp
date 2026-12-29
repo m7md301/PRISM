@@ -283,9 +283,16 @@ bool read_net_tensors(const std::string & path, std::vector<NetTensor> & out, Co
 std::string net_family_of(const std::vector<NetTensor> & tensors) {
     int     flux_double = 0, flux_single = 0;  // the highest block index + 1
     bool    flux3 = false, bfl_double = false, sd3 = false, wan = false, zimage = false, unet = false, moss = false,
-            krea2 = false, anima = false;
+            krea2 = false, anima = false, ming = false, zimage_pad = false, ideogram46 = false, ideogram = false,
+            fibo2 = false;
     int64_t hidden = 0, mlp = 0, linear1 = 0, wan_dim = 0, context = 0;
     for (const NetTensor & t : tensors) {
+        if (t.name.find("x_pad_token") != std::string::npos) {
+            zimage_pad = true;
+        }
+        if (t.name.find("perceiver.latent_queries") != std::string::npos) {
+            fibo2 = true;
+        }
         const Key key = key_of(t.name);
         if (key.role == Role::other) {
             continue;
@@ -347,6 +354,18 @@ std::string net_family_of(const std::vector<NetTensor> & tensors) {
             unet    = true;
             context = std::max(context, in_dim(key, t));
         }
+        // Ming-Image has Lumina2's blocks (so Z-Image's below) but no pad token; Z-Image always has one.
+        if (k == "cap.embedder.0" || k == "cap.embedder.1") {
+            ming = true;
+        }
+        // (x_pad_token has no .weight suffix, so it is read before the role filter below.)
+        // Ideogram 4.6: its reference latent indicator; Ideogram 4.0: its image embed indicator.
+        if (k == "reference.latent.indicator") {
+            ideogram46 = true;
+        }
+        if (k == "embed.image.indicator") {
+            ideogram = true;
+        }
     }
 
     if (moss) {
@@ -391,6 +410,18 @@ std::string net_family_of(const std::vector<NetTensor> & tensors) {
     }
     if (wan) {
         return wan_dim == 1536 ? "Wan 1.3B" : wan_dim == 3072 ? "Wan 5B" : wan_dim == 5120 ? "Wan 14B" : "Wan";
+    }
+    if (fibo2) {
+        return "Fibo 2.0";
+    }
+    if (ideogram46) {
+        return "Ideogram 4.6";
+    }
+    if (ideogram) {
+        return "Ideogram";
+    }
+    if (ming && !zimage_pad) {
+        return "Ming-Image";
     }
     if (zimage) {
         return "Z-Image";

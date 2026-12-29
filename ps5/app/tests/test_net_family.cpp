@@ -158,6 +158,26 @@ void test_others() {
     zimage.push_back({ "noise_refiner.0.attention.qkv.weight", { 11520, 3840 } });
     is(zimage, "Z-Image", "Z-Image model");
 
+    T zimage_pad = zimage;
+    zimage_pad.push_back({ "x_pad_token", { 3840 } });
+    is(zimage_pad, "Z-Image", "Z-Image with its pad token");
+
+    T ming;  // Ming-Image 0.2: Lumina2's blocks with the cap embedder and no pad token
+    ming.push_back({ "cap_embedder.0.weight", { 2048, 3840 } });
+    ming.push_back({ "layers.0.attention.qkv.weight", { 11520, 3840 } });
+    is(ming, "Ming-Image", "Ming-Image model");
+    ming.push_back({ "x_pad_token", { 3840 } });
+    is(ming, "Z-Image", "Ming-Image with a pad token is Z-Image");
+
+    T ideogram46;
+    ideogram46.push_back({ "reference_latent_indicator.weight", { 3840 } });
+    ideogram46.push_back({ "layers.0.attention.qkv.weight", { 11520, 3840 } });
+    is(ideogram46, "Ideogram 4.6", "Ideogram 4.6 model");
+
+    T fibo2;
+    fibo2.push_back({ "perceiver.latent_queries", { 3840, 32 } });
+    is(fibo2, "Fibo 2.0", "Fibo 2.0 LoRA or model");
+
     T sd3;
     sd3.push_back({ "model.diffusion_model.joint_blocks.0.x_block.attn.qkv.weight", { 4608, 1536 } });
     is(sd3, "SD 3", "SD 3 model");
