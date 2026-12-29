@@ -28,6 +28,9 @@
 // SDXL Q8_0 with the Canny ControlNet (2.5 GB more) left 2.7 GiB free after a 1024x1024 image.
 // MOSS-Image (Q4_0 or Q4_K) with Qwen3.5 9B Q4_K_M and the FLUX.2 VAE is 9.4 GB and left 2.1 GiB in one
 // block after a 1024x1024 image (2026-11-21).
+// Ming-Image 0.2 (Q4_K) with its 9.6 GB Ling-mini-2.0 text encoder (Q3_K), the Ming VAE and the Ling
+// tokenizer is 14.0 GB: the weights do not fit together, so the plan puts them all on disk (the two
+// modules are read in as they run; docs/MODELS.md).
 // Anima (Q8_0) with Qwen3 0.6B Base Q8_0 and the Qwen-Image VAE is 3.1 GB and left 7.4 GiB
 // free after a 1024x1024 image, 6.8 GiB after 1536x1536 (2026-11-29).
 //
@@ -846,6 +849,40 @@ inline std::vector<CatalogEntry> entries() {
             nullptr,
             true,
             "autoregressive image generation (Labs)",
+        },
+        {
+            "ming-image-0.2-design",
+            "Ming-Image 0.2 Design (Q4_K)",
+            "The top open-weight model of Nov 2026: 6B DiT with the Ling-mini-2.0 text encoder, 11 steps at flow "
+            "shift 6; posters, UI and text in images, RGBA output. 14.0 GB in all: the 9.6 GB text encoder leaves "
+            "the weights on disk to be read in as they run.",
+            {
+                { "https://huggingface.co/Xylolabs/Ming-Image-0.2-Design-GGUF/resolve/main/"
+                  "Ming-Image-0.2-Design-Q4_K_M.gguf",
+                  "diffusion_models/Ming-Image-0.2-Design-Q4_K_M.gguf", 4130650240ull, 0 },
+                { "https://huggingface.co/Xylolabs/Ming-Image-0.2-Design-GGUF/resolve/main/"
+                  "Ming-Image-0.2-Design-TE-Q3_K_M.gguf",
+                  "text_encoders/Ming-Image-0.2-Design-TE-Q3_K_M.gguf", 9618334720ull, 0 },
+                // The Ming-Image VAE is the same in both releases (0.1 and 0.2), from Comfy-Org's repackage.
+                { "https://huggingface.co/Comfy-Org/Ming-Image/resolve/main/vae/ming_image_vae_bf16.safetensors",
+                  "vae/ming_image_vae_bf16.safetensors", 253816696ull, 0 },
+                { "https://huggingface.co/Xylolabs/Ming-Image-0.2-Design-GGUF/resolve/main/tokenizer.json",
+                  "tokenizers/ming-image-0.2-tokenizer.json", 12210709ull, 0 },
+            },
+            "# name: Ming-Image 0.2 Design (Q4_K)\n"
+            "# defaults: steps=11 cfg=1 width=1024 height=1024 sampler=euler\n"
+            "--diffusion-model\n"
+            "diffusion_models/Ming-Image-0.2-Design-Q4_K_M.gguf\n"
+            "--llm\n"
+            "text_encoders/Ming-Image-0.2-Design-TE-Q3_K_M.gguf\n"
+            "--vae\n"
+            "vae/ming_image_vae_bf16.safetensors\n"
+            "--tokenizer\n"
+            "tokenizers/ming-image-0.2-tokenizer.json\n"
+            "--flow-shift\n"
+            "6\n",
+            true,
+            "design, posters and text in images",
         },
         {
             "nemotron-labs-30b-iq2",

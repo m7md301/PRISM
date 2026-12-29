@@ -351,13 +351,24 @@ int main() {
                       "per-file installed");
             }
         }
-        check(featured == 10 && find_catalog("sdxl-full")->featured && find_catalog("z-image-turbo")->featured &&
+        check(featured == 11 && find_catalog("sdxl-full")->featured && find_catalog("z-image-turbo")->featured &&
                   find_catalog("wan21-t2v-1.3b")->featured && find_catalog("flux2-klein-4b")->featured &&
                   find_catalog("flux2-klein-9b")->featured && find_catalog("wan22-ti2v-5b")->featured &&
                   find_catalog("moss-image-4step")->featured && find_catalog("anima-turbo")->featured &&
-                  find_catalog("nemotron-labs-30b")->featured,
+                  find_catalog("nemotron-labs-30b")->featured && find_catalog("ming-image-0.2-design")->featured,
               "SDXL full, Klein Q4, FLUX.2 Klein 4B and 9B, Z-Image Turbo, MOSS-Image 4-step, Anima Turbo, Wan 2.1, "
-              "Wan 2.2 TI2V and Nemotron Labs are featured");
+              "Wan 2.2 TI2V, Nemotron Labs and Ming-Image 0.2 are featured");
+        {
+            const CatalogEntry * ming = find_catalog("ming-image-0.2-design");
+            check(ming != nullptr && ming->files.size() == 4 &&
+                      std::string(ming->files[0].dest) == "diffusion_models/Ming-Image-0.2-Design-Q4_K_M.gguf" &&
+                      std::string(ming->files[1].dest) == "text_encoders/Ming-Image-0.2-Design-TE-Q3_K_M.gguf" &&
+                      std::string(ming->preset).find("--tokenizer\ntokenizers/ming-image-0.2-tokenizer.json\n") !=
+                          std::string::npos &&
+                      std::string(ming->preset).find("--flow-shift\n6\n") != std::string::npos &&
+                      std::string(ming->preset).find("steps=11 cfg=1 ") != std::string::npos,
+                  "Ming-Image 0.2: DiT, text encoder, VAE, tokenizer; flow shift 6 and 11 steps");
+        }
         for (const char * id : { "anima-turbo", "anima-aesthetic", "anima-base" }) {
             const CatalogEntry * a = find_catalog(id);
             check(a != nullptr && a->files.size() == 3 &&

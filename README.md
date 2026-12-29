@@ -19,6 +19,11 @@
 > model writes 1024×1024 as visual tokens with llama.cpp inside the title, and PRISM's L24SQ
 > decoder draws the PNG. Text-to-image only; NVIDIA OneWay non-commercial licence —
 > [docs/NEMOTRON-LABS.md](docs/NEMOTRON-LABS.md).
+> **2.2.8**: Ming-Image 0.2 Design (the top open-weight model of Nov 2026) is in the catalog:
+> 6B DiT with the Ling-mini-2.0 text encoder, Q4_K + Q3_K, 14.0 GB in all, RGBA output;
+> 11 steps at flow shift 6. The weights do not fit the pool together (9.6 GB of text
+> encoder), so the plan keeps them on disk and reads each module in as it runs
+> ([docs/MODELS.md](docs/MODELS.md), **Ming-Image 0.2**).
 > **2.2.7**: Nemotron-Labs-Image is in the catalog (Get more): one Download button
 > fetches the IQ3_XXS_S or IQ2_XXS GGUF and the L24SQ decoder; the decoder now sits
 > in `models/nemotron/` too (the older `/data/PS5SD/nemotron/` copy still counts).
@@ -51,7 +56,7 @@
 stable-diffusion.cpp on the PS5 GPU — a native title running ggml-vulkan on RADV, with an
 OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 
-> **Status: 2.2.7.** The title runs the server, the web UI, the model downloader and the TV
+> **Status: 2.2.8.** The title runs the server, the web UI, the model downloader and the TV
 > dashboard on the console, with features from LoRAs to inpainting, ControlNet, video and
 > reference-image editing. The measurements are in [docs/CONSOLE.md](docs/CONSOLE.md).
 >

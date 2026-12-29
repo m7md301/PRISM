@@ -292,6 +292,26 @@ Both use Qwen3.5 9B as the text encoder, its tokenizer (`--tokenizer`, a `.json`
 (`output.weight`) and the `tokenizer.json` above; 32 tags took about 11 s at 39 prompt tokens
 ([CONSOLE.md](CONSOLE.md#moss-image-enhance-2026-12-24)).
 
+### Ming-Image 0.2
+
+Ming-Image 0.2 Design (inclusionAI, Ant Group; MIT) was the highest-rated open-weight model on Artificial
+Analysis's text-to-image board in November 2026 (1094 Elo): posters, UI, e-commerce and lettering inside
+the image. A 6B DiT again, but the text encoder is the 17B Ling-mini-2.0 mixture of experts (0.1's
+encoder, retrained). The catalog has it under **Get more**, featured, 14.0 GB in all:
+
+| File | Size | Source |
+| --- | ---: | --- |
+| `diffusion_models/Ming-Image-0.2-Design-Q4_K_M.gguf` | 4.1 GB | [Xylolabs/Ming-Image-0.2-Design-GGUF](https://huggingface.co/Xylolabs/Ming-Image-0.2-Design-GGUF) |
+| `text_encoders/Ming-Image-0.2-Design-TE-Q3_K_M.gguf` | 9.6 GB | Xylolabs, the Ling-mini-2.0 text encoder |
+| `vae/ming_image_vae_bf16.safetensors` | 0.25 GB | [Comfy-Org/Ming-Image](https://huggingface.co/Comfy-Org/Ming-Image) |
+| `tokenizers/ming-image-0.2-tokenizer.json` | 0.01 GB | Xylolabs, the Ling tokenizer (`--tokenizer`) |
+
+The text encoder alone is 9.6 GB, so the weights do not fit the console's 10.84 GiB budget together; the
+plan puts them all on disk (`--params-backend disk`): each module is read in while it runs and dropped
+after, and the text encoder is read again for every prompt. The preset is the author's own recipe: 11
+steps, Euler, CFG 1, flow shift 6, 1024x1024. The model's card names 2048x2048 as its native size; the
+console at 1024x1024 [measured below].
+
 ### Anima
 
 Anima (CircleStone Labs and Comfy Org, 2 billion parameters) draws anime and illustration, not photos. It
