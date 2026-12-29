@@ -3454,7 +3454,7 @@ int main(int, char **) {
     // server has started (the same files server_args() reads), and the
     // console's address (watch_address() keeps it current).
     {
-        const ServerConfig config = read_server_config(kModel, kServerArgs, kPort);
+        const ServerConfig config = read_server_config(kModel.c_str(), kServerArgs.c_str(), kPort);
         g_status.set_model(config.model);
         g_status.set_port(config.port);
     }
