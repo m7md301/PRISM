@@ -25,16 +25,13 @@
 # PS5SD_DISPLAY=auto then builds without a screen; PS5SD_DISPLAY=1 makes it fatal.
 set -euo pipefail
 
-# PS5_Vulkan main at 2026-10-13 (PS5LM v0.9.0 builds against it); its
-# tools/setup-native-dependencies.sh pins PS5_PayloadSDK b83202b there.
-# PS5_Mesa is taken at 25771336 (2026-12-19): its radv/ps5 fixes fold in
-# what patches/mesa 0007 and 0010 did (freed buffers wait for the GPU; a
-# large buffer of several direct-memory ranges; available memory = all free
-# pieces), plus NGG/compute-GS fixes and the 128 MiB mesh scratch ring.
+# PS5_Vulkan main at 2026-10-13 (PS5LM v0.9.0 builds against it). Its own
+# tools/build-radv.sh pins PS5_Mesa 1ba9874 and tools/setup-native-dependencies.sh
+# pins PS5_PayloadSDK b83202b at this commit.
 PS5_VULKAN_URL=${PS5_VULKAN_URL:-https://github.com/mihawk-99/PS5_Vulkan}
 PS5_VULKAN_REV=${PS5_VULKAN_REV:-f410e67a0241b3e8edcdbcd2a9b285dfc4a412ed}
 PS5_MESA_URL=${PS5_MESA_URL:-https://github.com/mihawk-99/PS5_Mesa}
-PS5_MESA_REV=${PS5_MESA_REV:-25771336e69cad54f8d8a6dacdfa198fd00cf9a9}
+PS5_MESA_REV=${PS5_MESA_REV:-1ba9874f478657ccf6da72ce55f0260164cc0bd0}
 PS5_PAYLOADSDK_URL=${PS5_PAYLOADSDK_URL:-https://github.com/mihawk-99/PS5_PayloadSDK}
 PS5_PAYLOADSDK_REV=${PS5_PAYLOADSDK_REV:-b83202be73e930050e00de0f1b4d9ec46c0391bf}
 # The launch payload's scripts (PS5LM's scripts/ps5lm-app.sh uses the same repository).

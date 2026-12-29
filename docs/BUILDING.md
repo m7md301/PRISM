@@ -65,7 +65,7 @@ instead). `scripts/setup-deps.sh --fetch-only` only clones and patches, on any h
 | Path | What | Pin |
 |---|---|---|
 | `.deps/src/PS5_Vulkan` | PS5 Vulkan project, its scripts do the rest | `f410e67` (main, 2026-10-13) |
-| `.deps/src/PS5_Mesa` | Mesa 26.2 with the PS5 winsys, plus `patches/mesa` | `25771336` (2026-12-19), newer than the `1ba9874` PS5_Vulkan pins: its radv/ps5 memory fixes |
+| `.deps/src/PS5_Mesa` | Mesa 26.2 with the PS5 winsys, plus `patches/mesa` | `1ba9874`, the revision PS5_Vulkan pins |
 | `.deps/src/PS5_PayloadSDK` | payload SDK fork | `b83202b`, as PS5_Vulkan pins |
 | `.deps/src/ps5-homebrew-dev-protocol` | launch payload for the deploy script | `51dc332` |
 | `.deps/src/PS5_Vulkan/.deps/native/ps5-payload-sdk` | the SDK, installed | |
