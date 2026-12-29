@@ -178,7 +178,7 @@ int main() {
             check(valid_dest(f.dest, error), "catalog dests are valid");
             check(f.bytes > 0, "catalog sizes are known");
         }
-        check(std::string(e.preset).find("# name:") == 0, "presets start with their name");
+        check(e.preset == nullptr || std::string(e.preset).find("# name:") == 0, "presets start with their name");
     }
     check(ids.size() == catalog().size() && ids.count("sdxs-512") && ids.count("sdxl-base") && ids.count("sd-turbo"),
           "catalog ids are unique, the starters are there");
@@ -224,6 +224,30 @@ int main() {
         check(found, "sdxl-base in the catalog JSON");
     }
     write(presets / "sdxl-base.txt", sdxl.preset);
+    {
+        // The Nemotron Labs entry has no preset: models.cpp lists the GGUFs in
+        // models/nemotron/ as an engine family; installed is just its files.
+        const CatalogEntry * nemo = find_catalog("nemotron-labs-30b");
+        check(nemo != nullptr && nemo->preset == nullptr && nemo->files.size() == 2 &&
+                  std::string(nemo->files[0].alt_path) ==
+                      "/data/PS5SD/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors",
+              "the Nemotron entry: no preset, the decoder also counts at the older path");
+        const fs::path nmodels = root / "nemotron-models";
+        fs::create_directories(nmodels);
+        for (const CatalogFile & f : nemo->files) {
+            write_size(nmodels / f.dest, f.bytes);
+        }
+        const json  j     = json::parse(catalog_json(nmodels.u8string(), presets.u8string()));
+        bool        found = false;
+        for (const auto & e : j["entries"]) {
+            if (e["id"] == "nemotron-labs-30b") {
+                found = true;
+                check(e["installed"] == true, "a preset-less entry is installed once its files are there");
+                check(e["preset"] == "", "and its preset text is empty");
+            }
+        }
+        check(found, "nemotron-labs-30b in the catalog JSON");
+    }
     {
         // an older PS5SD's Wan preset gets the current one; a changed one and the others stay
         const std::string wan   = find_catalog("wan21-t2v-1.3b")->preset;
@@ -327,12 +351,13 @@ int main() {
                       "per-file installed");
             }
         }
-        check(featured == 9 && find_catalog("sdxl-full")->featured && find_catalog("z-image-turbo")->featured &&
+        check(featured == 10 && find_catalog("sdxl-full")->featured && find_catalog("z-image-turbo")->featured &&
                   find_catalog("wan21-t2v-1.3b")->featured && find_catalog("flux2-klein-4b")->featured &&
                   find_catalog("flux2-klein-9b")->featured && find_catalog("wan22-ti2v-5b")->featured &&
-                  find_catalog("moss-image-4step")->featured && find_catalog("anima-turbo")->featured,
-              "SDXL full, Klein Q4, FLUX.2 Klein 4B and 9B, Z-Image Turbo, MOSS-Image 4-step, Anima Turbo, Wan 2.1 "
-              "and Wan 2.2 TI2V are featured");
+                  find_catalog("moss-image-4step")->featured && find_catalog("anima-turbo")->featured &&
+                  find_catalog("nemotron-labs-30b")->featured,
+              "SDXL full, Klein Q4, FLUX.2 Klein 4B and 9B, Z-Image Turbo, MOSS-Image 4-step, Anima Turbo, Wan 2.1, "
+              "Wan 2.2 TI2V and Nemotron Labs are featured");
         for (const char * id : { "anima-turbo", "anima-aesthetic", "anima-base" }) {
             const CatalogEntry * a = find_catalog(id);
             check(a != nullptr && a->files.size() == 3 &&

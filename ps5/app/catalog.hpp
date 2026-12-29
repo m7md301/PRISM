@@ -4,6 +4,10 @@
 // are public, none needs a token. Installing an entry downloads its files
 // into /data/PS5SD/models (dest) and then writes its preset,
 // /data/PS5SD/presets/<id>.txt, so it shows in GET /ps5sd/v1/app/models.
+// The Nemotron Labs entries (2026-12-29) have no preset: models.cpp lists the
+// GGUFs in models/nemotron/ as the "Nemotron-Labs-Image 30B-A3B" engine family
+// on their own (docs/NEMOTRON-LABS.md). Their decoder file also counts at the
+// older /data/PS5SD/nemotron/... place (alt_path).
 // Files that are there already at their size (a VAE two entries share) are
 // not fetched again. Featured entries are the ones the web UI shows first.
 //
@@ -52,6 +56,15 @@ namespace catalog_data {
 #define PS5SD_KLEIN_VAE                                                                                   \
     { "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors",     \
       "vae/flux2-vae.safetensors", 336213556ull, 336211292ull }
+
+// Nemotron-Labs-Image's L24SQ decoder and tokenizer (nvidia's repo): read from
+// models/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors, or the older
+// /data/PS5SD/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors.
+#define PS5SD_NEMOTRON_TOKENIZER                                                                          \
+    { "https://huggingface.co/nvidia/Nemotron-Labs-Image-30B-A3B/resolve/main/"                           \
+      "Nemotron-Labs-Image-Tokenizer/model.safetensors",                                                   \
+      "nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors", 2569713904ull, 0,                         \
+      "/data/PS5SD/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors" }
 
 // Qwen3-4B Instruct 2507, the text encoder of Z-Image Turbo and FLUX.2 Klein 4B (which was trained
 // with Qwen3-4B; the Instruct 2507 weights work as well, measured 2026-10-22).
@@ -816,6 +829,39 @@ inline std::vector<CatalogEntry> entries() {
             true,
             "video from a picture",
         },
+        // Nemotron-Labs-Image 30B-A3B (Labs): an autoregressive model. The GGUF writes
+        // the picture as tokens; the L24SQ decoder in the tokenizer file draws the PNG.
+        // NVIDIA OneWay licence: non-commercial research or evaluation only.
+        {
+            "nemotron-labs-30b",
+            "Nemotron-Labs-Image 30B-A3B (IQ3_XXS_S)",
+            "NVIDIA's autoregressive image model (Labs): about 4-5 min an image at 1024x1024. "
+            "NVIDIA OneWay licence: non-commercial research/evaluation only. 18.0 GB.",
+            {
+                PS5SD_NEMOTRON_TOKENIZER,
+                { "https://huggingface.co/shefowl/Nemotron-Labs-Image-30B-A3B-GGUF/resolve/main/"
+                  "Nemotron-Labs-Image-30B-A3B-IQ3_XXS_S-pad.gguf",
+                  "nemotron/Nemotron-Labs-Image-30B-A3B-IQ3_XXS_S-pad.gguf", 15469723328ull, 0 },
+            },
+            nullptr,
+            true,
+            "autoregressive image generation (Labs)",
+        },
+        {
+            "nemotron-labs-30b-iq2",
+            "Nemotron-Labs-Image 30B-A3B (IQ2_XXS)",
+            "The lighter Nemotron quant: 13.8 GB in all, faster to load and run, a little softer "
+            "detail. NVIDIA OneWay licence: non-commercial research/evaluation only.",
+            {
+                PS5SD_NEMOTRON_TOKENIZER,
+                { "https://huggingface.co/shefowl/Nemotron-Labs-Image-30B-A3B-GGUF/resolve/main/"
+                  "Nemotron-Labs-Image-30B-A3B-IQ2_XXS-pad.gguf",
+                  "nemotron/Nemotron-Labs-Image-30B-A3B-IQ2_XXS-pad.gguf", 11278524096ull, 0 },
+            },
+            nullptr,
+            false,
+            "",
+        },
     };
 }
 
@@ -826,6 +872,7 @@ inline std::vector<CatalogEntry> entries() {
 #undef PS5SD_MOSS_TOKENIZER
 #undef PS5SD_ANIMA_LLM
 #undef PS5SD_ANIMA_VAE
+#undef PS5SD_NEMOTRON_TOKENIZER
 
 }  // namespace catalog_data
 }  // namespace ps5sd

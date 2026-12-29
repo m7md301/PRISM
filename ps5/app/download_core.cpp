@@ -446,7 +446,12 @@ const CatalogEntry * find_catalog(const std::string & id) {
 
 bool catalog_file_present(const CatalogFile & f, const std::string & models_dir) {
     const fs::path p = fs::u8path(models_dir) / fs::u8path(f.dest);
-    return is_file_of_size(p, f.bytes) || (f.alt_bytes != 0 && is_file_of_size(p, f.alt_bytes));
+    if (is_file_of_size(p, f.bytes) || (f.alt_bytes != 0 && is_file_of_size(p, f.alt_bytes))) {
+        return true;
+    }
+    // An older layout's copy (the Nemotron decoder used to live outside the models
+    // directory) counts too: same name, same size.
+    return f.alt_path != nullptr && is_file_of_size(fs::u8path(f.alt_path), f.bytes);
 }
 
 std::string catalog_source(const std::string & dest, const std::string & models_dir) {
@@ -466,7 +471,7 @@ std::vector<std::string> update_catalog_presets(const std::string & presets_dir)
         const CatalogEntry * e    = find_catalog(old.first);
         const fs::path       path = fs::u8path(presets_dir) / fs::u8path(std::string(old.first) + ".txt");
         std::ifstream        in(path, std::ios::binary);
-        if (e == nullptr || !in) {
+        if (e == nullptr || e->preset == nullptr || !in) {
             continue;
         }
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -512,8 +517,11 @@ std::string catalog_json(const std::string & models_dir, const std::string & pre
                               { "installed", catalog_file_present(f, models_dir) } });
             bytes += f.bytes;
         }
+        // An entry without a preset (the Nemotron engine family, which the model list
+        // finds by its GGUF files) is installed once its files are there.
         const bool installed = catalog_files_present(e, models_dir) &&
-                               is_file(fs::u8path(presets_dir) / fs::u8path(std::string(e.id) + ".txt"));
+                               (e.preset == nullptr ||
+                                is_file(fs::u8path(presets_dir) / fs::u8path(std::string(e.id) + ".txt")));
         list.push_back({ { "id", e.id },
                          { "name", e.name },
                          { "description", e.description },
@@ -522,7 +530,7 @@ std::string catalog_json(const std::string & models_dir, const std::string & pre
                          { "featured", e.featured },
                          { "good_for", e.good_for },
                          { "files", files },
-                         { "preset", e.preset } });
+                         { "preset", e.preset == nullptr ? "" : e.preset } });
     }
     return dump(json{ { "entries", list } });
 }

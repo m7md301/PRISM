@@ -19,6 +19,9 @@
 > model writes 1024×1024 as visual tokens with llama.cpp inside the title, and PRISM's L24SQ
 > decoder draws the PNG. Text-to-image only; NVIDIA OneWay non-commercial licence —
 > [docs/NEMOTRON-LABS.md](docs/NEMOTRON-LABS.md).
+> **2.2.7**: Nemotron-Labs-Image is in the catalog (Get more): one Download button
+> fetches the IQ3_XXS_S or IQ2_XXS GGUF and the L24SQ decoder; the decoder now sits
+> in `models/nemotron/` too (the older `/data/PS5SD/nemotron/` copy still counts).
 > **2.2.6**: the Nemotron sampler trims the 327k vocabulary with `top_k 250` before
 > sampling (audit item 3); no measurable compute cost — the AR time stays expert-cache bound.
 > **2.2.5**: Nemotron Labs runs in the normal Create tab — the same prompt box, seed and
@@ -48,7 +51,7 @@
 stable-diffusion.cpp on the PS5 GPU — a native title running ggml-vulkan on RADV, with an
 OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 
-> **Status: 2.2.6.** The title runs the server, the web UI, the model downloader and the TV
+> **Status: 2.2.7.** The title runs the server, the web UI, the model downloader and the TV
 > dashboard on the console, with features from LoRAs to inpainting, ControlNet, video and
 > reference-image editing. The measurements are in [docs/CONSOLE.md](docs/CONSOLE.md).
 >

@@ -2507,6 +2507,14 @@ namespace nemotron_labs {
 constexpr const char * kGguf      = "/data/PS5SD/models/nemotron/Nemotron-Labs-Image-30B-A3B-IQ2_XXS-pad.gguf";
 constexpr const char * kTokenizer = "/data/PS5SD/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors";
 
+// The tokenizer and L24SQ decoder weights: where the catalog puts them
+// (models/nemotron/), else the place the docs had first (2.2.0 to 2.2.6).
+std::string tokenizer() {
+    const std::string in_models =
+        "/data/PS5SD/models/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors";
+    return ::access(in_models.c_str(), R_OK) == 0 ? in_models : std::string(kTokenizer);
+}
+
 // The GGUF of the quant picked in the model list (models/active), else IQ2_XXS.
 std::string gguf() {
     if (!ps5sd::g_nemotron_file.empty()) return ps5sd::g_nemotron_file;
@@ -2569,7 +2577,7 @@ void start(const std::string & prompt, uint32_t seed) {
             ar_seconds = r.seconds;
         }
         const std::string path = output_path();
-        const bool        ok   = nemotron::decode_png(kTokenizer, r.codes, r.gh, r.gw, path, err);
+        const bool        ok   = nemotron::decode_png(tokenizer(), r.codes, r.gh, r.gw, path, err);
         const double      secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         {
             std::lock_guard<std::mutex> lock(mu);
@@ -2641,6 +2649,10 @@ extern "C" int sd_app_request(const char * method, const char * path, const char
             status = 400;
         } else if (::access(nemotron_labs::gguf().c_str(), R_OK) != 0) {
             out = error_json(std::string("the Nemotron GGUF is not at ") + nemotron_labs::gguf());
+            status = 400;
+        } else if (::access(nemotron_labs::tokenizer().c_str(), R_OK) != 0) {
+            out    = error_json(std::string("the Nemotron tokenizer (the L24SQ decoder weights) is not at ") +
+                             nemotron_labs::tokenizer());
             status = 400;
         } else {
             bool        start = false;

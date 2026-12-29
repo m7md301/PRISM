@@ -160,10 +160,12 @@ Item * find_item_locked(const std::string & id) {
 }
 
 // A catalog entry whose files are all there gets its preset (through a .tmp
-// and a rename). Returns false when it could not be written.
+// and a rename). An entry without one (the Nemotron Labs engine family) is
+// done when its files are. Returns false when it could not be written.
 bool write_preset_if_complete(const std::string & catalog_id) {
     const CatalogEntry * e = find_catalog(catalog_id);
-    if (e == nullptr || !catalog_files_present(*e, models_root())) {
+    if (e == nullptr || e->preset == nullptr || e->preset[0] == '\0' ||
+        !catalog_files_present(*e, models_root())) {
         return true;
     }
     std::error_code ec;

@@ -109,6 +109,7 @@ struct CatalogFile {
     const char * dest;   // relative to the models directory
     uint64_t     bytes;
     uint64_t     alt_bytes;  // another size that counts as this file (the same weights elsewhere), or 0
+    const char * alt_path = nullptr;  // an absolute path that counts as this file too (an older layout), or nullptr
 };
 
 struct CatalogEntry {
@@ -116,7 +117,8 @@ struct CatalogEntry {
     const char *             name;
     const char *             description;
     std::vector<CatalogFile> files;
-    const char *             preset;  // the preset's text, written once every file is there
+    const char *             preset;  // the preset's text, written once every file is there; nullptr for an
+                                     // entry the model list finds on its own (Nemotron Labs' engine family)
     bool                     featured;  // shown first by the web UI
     const char *             good_for;  // "Good for: ..." on a featured card, or ""
 };

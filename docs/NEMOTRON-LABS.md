@@ -244,3 +244,17 @@ grid in `stage0/eval_iq2xxs/01_cat.json`), then M2 (the largest), M3, M4.
   previous run without it: 175.2 s AR at 98.04% (85.8 s reads) + 39.4 s decode.
   Subtracting the reads, the non-I/O AR time is 82.8 s vs 89.4 s — the sampler
   adds no measurable cost, and the wall time stays dominated by cache misses.
+
+## 2.2.7 — the catalog entry (2026-12-29)
+
+- **Get more → Catalog** has two Nemotron entries: `nemotron-labs-30b`
+  (IQ3_XXS_S, featured) and `nemotron-labs-30b-iq2` (IQ2_XXS); each pulls
+  `Nemotron-Labs-Image-Tokenizer/model.safetensors` from nvidia's repo (2.57 GB)
+  and one GGUF from `shefowl/Nemotron-Labs-Image-30B-A3B-GGUF`.
+- The decoder's catalog place is `models/nemotron/Nemotron-Labs-Image-Tokenizer/`;
+  an older `/data/PS5SD/nemotron/...` copy counts as installed (`alt_path`) and is
+  read when the models one is missing. Same bytes, nothing has to move.
+- `CatalogEntry.preset == nullptr`: the model list finds the files itself (the
+  engine family), `installed` is the files alone and no `presets/<id>.txt` is
+  written; `write_preset_if_complete` skips such entries.
+- Licence: NVIDIA OneWay — non-commercial research or evaluation only.
