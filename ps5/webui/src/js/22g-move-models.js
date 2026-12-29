@@ -108,7 +108,7 @@
 
   // Where this kind is: { drive, path, there }. An older app has one place for both. Presets are on the console.
   function kindOn(d, kind) {
-    if (kind === 'presets') return { drive: 'console', path: '/data/PS5SD/presets', there: true };
+    if (kind === 'presets') return d.presets_on || { drive: 'console', path: '/data/' + (d.data_folder ? d.data_folder.folder : 'PRISM') + '/presets', there: true };
     return kind === 'loras' && d.loras_on ? d.loras_on : d.models_on;
   }
 

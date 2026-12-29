@@ -1,6 +1,7 @@
 // Nemotron-Labs-Image AR half: llama.cpp's NemotronH (Mamba-2 + MoE, moe-stream)
 // with the lcx_ symbol names (llama_lcx.h). See nemotron.hpp.
 #include "nemotron.hpp"
+#include "data_root.hpp"
 
 #include "nemotron_lcx.h"
 
@@ -27,7 +28,7 @@ std::chrono::steady_clock::time_point g_born = std::chrono::steady_clock::now();
 // runs on the console next to sdcpp's log flood. One line, flushed, is cheap.
 FILE * log_file() {
     static FILE * f = []() {
-        FILE * p = fopen("/data/PS5SD/nemotron.log", "a");
+        FILE * p = fopen((ps5sd::data_root() + "/nemotron.log").c_str(), "a");
         if (p != nullptr) setvbuf(p, nullptr, _IOLBF, 0);
         return p;
     }();
@@ -127,7 +128,7 @@ const char *k_system =
 
 
 static void dump_tokens(const std::vector<llama_token> & tk) {
-    FILE * f = fopen("/data/PS5SD/nemotron-tokens.txt", "w");
+    FILE * f = fopen((ps5sd::data_root() + "/nemotron-tokens.txt").c_str(), "w");
     if (f == nullptr) return;
     for (size_t i = 0; i < tk.size(); i++) fprintf(f, "%d\n", (int)tk[i]);
     fclose(f);

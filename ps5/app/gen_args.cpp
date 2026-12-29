@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gen_args.hpp"
+#include "data_root.hpp"
 
 #include <cerrno>
 #include <cstdlib>
@@ -166,7 +167,7 @@ bool parse_gen_args(const std::vector<std::string> & args, GenOptions & o, std::
         }
     }
     if (o.model.empty() && o.diffusion_model.empty()) {
-        error = "no model: put its path in /data/PS5SD/model.txt or --model in app-args.txt";
+        error = "no model: put its path in " + data_root() + "/model.txt or --model in app-args.txt";
         return false;
     }
     return true;

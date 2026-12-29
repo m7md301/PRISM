@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "models.hpp"
+#include "data_root.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -915,7 +916,7 @@ static std::vector<NemoQuant> nemotron_quants() {
     std::vector<NemoQuant> out;
     std::error_code        ec;
     std::vector<std::string> names;
-    for (const auto & de : std::filesystem::directory_iterator("/data/PS5SD/models/nemotron", ec)) {
+    for (const auto & de : std::filesystem::directory_iterator(data_root() + "/models/nemotron", ec)) {
         if (!de.is_regular_file(ec)) continue;
         const std::string n = de.path().filename().string();
         if (n.size() < 6 || n.compare(n.size() - 5, 5, ".gguf") != 0) continue;
@@ -944,7 +945,7 @@ static std::vector<NemoQuant> nemotron_quants() {
     for (int i = 0; i < (int) names.size(); i++) {
         NemoQuant q;
         q.label = label_of(names[i]);
-        q.path  = std::string("/data/PS5SD/models/nemotron/") + names[i];
+        q.path  = data_root() + "/models/nemotron/" + names[i];
         q.main  = i == main_i;
         q.id    = q.main ? kNemotronModelId : std::string(kNemotronModelId) + "-" + nemo_slug(q.label);
         out.push_back(q);

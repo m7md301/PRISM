@@ -69,6 +69,7 @@
 
 #include "app_status.hpp"
 #include "console_stats.hpp"
+#include "data_root.hpp"
 #include "gen_args.hpp"
 #include "ggml-backend.h"
 #include "ggml-vulkan.h"
@@ -176,25 +177,26 @@ namespace {
 
 using namespace ps5sd;
 
-constexpr const char * kDir     = "/data/PS5SD";
-constexpr const char * kLog     = "/data/PS5SD/app.log";
-constexpr const char * kArgs    = "/data/PS5SD/app-args.txt";
-constexpr const char * kServerArgs = "/data/PS5SD/server-args.txt";
-constexpr const char * kModel   = "/data/PS5SD/model.txt";
-constexpr const char * kEnv     = "/data/PS5SD/env.txt";  // driver and ggml switches, for measuring
-constexpr const char * kQuit    = "/data/PS5SD/quit";
-constexpr const char * kSettings = "/data/PS5SD/settings.json";  // GET/POST settings (AppSettings)
-constexpr const char * kApiKey  = "/data/PS5SD/api-key.txt";  // the API key, one line; no file: no key
+// The data folder: /data/PRISM, or /data/PS5SD (classic, data_root.hpp).
+const std::string kDir     = data_root();
+const std::string kLog     = kDir + "/app.log";
+const std::string kArgs    = kDir + "/app-args.txt";
+const std::string kServerArgs = kDir + "/server-args.txt";
+const std::string kModel   = kDir + "/model.txt";
+const std::string kEnv     = kDir + "/env.txt";  // driver and ggml switches, for measuring
+const std::string kQuit    = kDir + "/quit";
+const std::string kSettings = kDir + "/settings.json";  // GET/POST settings (AppSettings)
+const std::string kApiKey  = kDir + "/api-key.txt";  // the API key, one line; no file: no key
 constexpr const char * kDocs    = "/app0/docs";  // the Help tab's docs (scripts/build-app.sh)
-constexpr const char * kOutputs = "/data/PS5SD/outputs";
-constexpr const char * kEmbeddings = "/data/PS5SD/embeddings";
-constexpr const char * kUpscalers = "/data/PS5SD/upscalers";  // ESRGAN models: hires fix and the Upscale button
-constexpr const char * kAdetailer = "/data/PS5SD/adetailer/face_yolov8n.safetensors";  // ADetailer's face detector (YOLOv8, docs/adetailer.md)
-constexpr const char * kStorage = "/data/PS5SD/storage.txt";  // the drives that hold the models and the LoRAs (storage.hpp)
-constexpr const char * kPresets = "/data/PS5SD/presets";
-constexpr const char * kTags    = "/data/PS5SD/tags";  // tag files for the prompt's completion
-constexpr const char * kPrompts = "/data/PS5SD/prompts.json";  // the web UI's prompt history
-constexpr const char * kPromptBooks = "/data/PS5SD/promptbooks.json";  // the web UI's prompt collections
+const std::string kOutputs = kDir + "/outputs";
+const std::string kEmbeddings = kDir + "/embeddings";
+const std::string kUpscalers = kDir + "/upscalers";  // ESRGAN models: hires fix and the Upscale button
+const std::string kAdetailer = kDir + "/adetailer/face_yolov8n.safetensors";  // ADetailer's face detector (YOLOv8, docs/adetailer.md)
+const std::string kStorage = kDir + "/storage.txt";  // the drives that hold the models and the LoRAs (storage.hpp)
+const std::string kPresets = kDir + "/presets";
+const std::string kTags    = kDir + "/tags";  // tag files for the prompt's completion
+const std::string kPrompts = kDir + "/prompts.json";  // the web UI's prompt history
+const std::string kPromptBooks = kDir + "/promptbooks.json";  // the web UI's prompt collections
 #ifndef PS5SD_NO_DISPLAY
 constexpr const char * kFont    = "/app0/assets/fonts/dejavu-sans-mono.huifont";
 #endif
@@ -214,8 +216,8 @@ ConsoleStats g_console;  // the temperature, power, fan and load (console_stats.
 std::mutex        g_root_mutex;
 std::string       g_models_drive = "console";
 std::string       g_loras_drive  = "console";
-std::string       g_models_dir   = "/data/PS5SD/models";
-std::string       g_loras_dir    = "/data/PS5SD/loras";
+std::string       g_models_dir   = data_root() + "/models";
+std::string       g_loras_dir    = data_root() + "/loras";
 std::atomic<bool> g_models_there{ true };
 std::atomic<bool> g_loras_there{ true };
 
@@ -398,7 +400,7 @@ std::string loaded_id() {
     return g_loaded_id;
 }
 
-std::vector<std::string> read_lines(const char * path) {
+std::vector<std::string> read_lines(const std::string & path) {
     std::vector<std::string> out;
     std::ifstream in(path);
     for (std::string line; std::getline(in, line);) {
@@ -482,7 +484,7 @@ void notify_outcome(const char * text) {
 void watch_quit_file() {
     std::thread([] {
         while (!g_quit_file) {
-            if (access(kQuit, F_OK) == 0) {
+            if (access(kQuit.c_str(), F_OK) == 0) {
                 g_quit_file = true;
             }
             sceKernelUsleep(1000 * 1000);
@@ -567,7 +569,7 @@ void quit_if_asked() {
         }
         std::printf("ps5sd: the server did not stop in %d s; ending anyway\n", kStopWaitSeconds);
     }
-    unlink(kQuit);
+    unlink(kQuit.c_str());
     std::fflush(nullptr);
     sceSystemServiceLoadExec("exit", nullptr);
 }
@@ -728,7 +730,7 @@ std::string output_path() {
     std::tm tm = {};
     localtime_r(&t, &tm);
     char name[64];
-    std::snprintf(name, sizeof(name), "%s/%04d%02d%02d-%02d%02d%02d.png", kOutputs, tm.tm_year + 1900, tm.tm_mon + 1,
+    std::snprintf(name, sizeof(name), "%s/%04d%02d%02d-%02d%02d%02d.png", kOutputs.c_str(), tm.tm_year + 1900, tm.tm_mon + 1,
                   tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
     return name;
 }
@@ -885,8 +887,8 @@ void generate_once() {
     const auto t1 = std::chrono::steady_clock::now();
     if (ctx == nullptr) {
         std::printf("ps5sd: the model did not load\n");
-        set_phase("The model did not load", "See /data/PS5SD/app.log");
-        notify_outcome("PRISM: the model did not load, see /data/PS5SD/app.log");
+        set_phase("The model did not load", "See " + kLog);
+        notify_outcome(("PRISM: the model did not load, see " + kLog).c_str());
         log_memory("after a failed load");
         return;
     }
@@ -908,7 +910,7 @@ void generate_once() {
     log_memory("after generating");
 
     if (count > 0 && result->items[0].image.data != nullptr) {
-        mkdir(kOutputs, 0777);
+        mkdir(kOutputs.c_str(), 0777);
         const std::string path = output_path();
         char parameters[1024];
         std::snprintf(parameters, sizeof(parameters),
@@ -924,10 +926,10 @@ void generate_once() {
             g_status.set_result(path);
         }
         set_phase(saved ? "Done" : "The image could not be saved", path);
-        notify_outcome(saved ? "PRISM: image saved to /data/PS5SD/outputs" : "PRISM: the image could not be saved");
+        notify_outcome(saved ? ("PRISM: image saved to " + kOutputs).c_str() : "PRISM: the image could not be saved");
     } else {
-        set_phase("Generation failed", "See /data/PS5SD/app.log");
-        notify_outcome("PRISM: generation failed, see /data/PS5SD/app.log");
+        set_phase("Generation failed", "See " + kLog);
+        notify_outcome(("PRISM: generation failed, see " + kLog).c_str());
     }
     free_sd_image_generation_result(result);
     free_sd_ctx(ctx);
@@ -987,11 +989,11 @@ bool server_plan(ServerPlan & plan, std::string & error) {
         return false;
     };
     if (!names({ "-m", "--model", "--diffusion-model" })) {
-        error = "no model: put a model's id or path in /data/PS5SD/model.txt";
+        error = "no model: put a model's id or path in " + kModel;
         return false;
     }
     if (plan.name.empty()) {
-        plan.name = read_server_config(kModel, kServerArgs, kPort).model;
+        plan.name = read_server_config(kModel.c_str(), kServerArgs.c_str(), kPort).model;
     }
     std::vector<std::string> & args = plan.args;
     args = { "sd-server" };
@@ -1041,7 +1043,7 @@ bool server_plan(ServerPlan & plan, std::string & error) {
     // ADetailer (docs/adetailer.md): with the detector file on the console, sd-server runs a
     // detail pass on the faces it finds after every image; the request's "adetailer" (the web
     // UI's Fix faces box) turns that off. Without the file there is nothing to switch on.
-    if (!names({ "--ad-model" }) && access(kAdetailer, F_OK) == 0) {
+    if (!names({ "--ad-model" }) && access(kAdetailer.c_str(), F_OK) == 0) {
         args.insert(args.end(), { "--ad-model", kAdetailer });
     }
     args.insert(args.end(), extra.begin(), extra.end());
@@ -1085,7 +1087,7 @@ bool write_active_model(const std::string & id) {
             return false;
         }
     }
-    return std::rename(tmp.c_str(), kModel) == 0;
+    return std::rename(tmp.c_str(), kModel.c_str()) == 0;
 }
 
 // The entry's settings ("# defaults:") as the server's request defaults, set
@@ -1267,7 +1269,7 @@ void run_server() {
                     }
                 }
                 if (why.empty()) {
-                    why = "sd.cpp stopped while loading it and did not say why; /data/PS5SD/app.log has its last lines. "
+                    why = "sd.cpp stopped while loading it and did not say why; " + kLog + " has its last lines. "
                           "A damaged or incomplete file, or a model PS5SD's stable-diffusion.cpp does not know, ends so.";
                 }
                 std::printf("ps5sd: %s did not load: %s\n", plan.id.c_str(), why.c_str());
@@ -1288,7 +1290,7 @@ void run_server() {
             }
             // Nothing that worked to go back to: the web UI stays up anyway.
             std::printf("ps5sd: %s did not load\n", plan.id.c_str());
-            notify_outcome(("PRISM: " + plan.name + " did not load, see /data/PS5SD/app.log").c_str());
+            notify_outcome(("PRISM: " + plan.name + " did not load, see " + kLog).c_str());
             force_standby = true;
             continue;
         }
@@ -1312,8 +1314,8 @@ void run_server() {
         return;
     }
     // The port could not be bound, or an argument was wrong (the usage is in the log).
-    set_phase("The server stopped", "See /data/PS5SD/app.log");
-    notify_outcome("PRISM: the server stopped, see /data/PS5SD/app.log");
+    set_phase("The server stopped", "See " + kLog);
+    notify_outcome(("PRISM: the server stopped, see " + kLog).c_str());
 }
 
 // The console's address on the local network, for the dashboard's
@@ -1776,7 +1778,7 @@ int ask_switch(const std::string & id, std::string & out) {
         const std::string current = loaded_id();
         if (!current.empty() && !g_standby && library().find(current, loaded, ignored) && loaded.args == entry.args) {
             if (!write_active_model(entry.id)) {
-                out = error_json("could not write /data/PS5SD/model.txt");
+                out = error_json("could not write " + kModel);
                 return 500;
             }
             apply_preset_settings(&entry);
@@ -1793,7 +1795,7 @@ int ask_switch(const std::string & id, std::string & out) {
         }
     }
     if (!write_active_model(entry.id)) {
-        out = error_json("could not write /data/PS5SD/model.txt");
+        out = error_json("could not write " + kModel);
         return 500;
     }
     std::printf("ps5sd: switch to %s asked for\n", entry.id.c_str());
@@ -2012,7 +2014,7 @@ void load_settings() {
     text << in.rdbuf();
     std::string error;
     if (!text.str().empty() && !apply_settings(text.str(), g_settings, error)) {
-        std::printf("ps5sd: %s: %s; using the defaults\n", kSettings, error.c_str());
+        std::printf("ps5sd: %s: %s; using the defaults\n", kSettings.c_str(), error.c_str());
     }
     g_status.set_tv_images(g_settings.tv_images);
     g_console.set_fan(g_settings.fan, g_settings.fan_target);
@@ -2028,7 +2030,7 @@ bool save_settings(const AppSettings & settings) {
             return false;
         }
     }
-    return std::rename(tmp.c_str(), kSettings) == 0;
+    return std::rename(tmp.c_str(), kSettings.c_str()) == 0;
 }
 
 // The API key the TV shows: the key, unless there is none or the setting
@@ -2071,11 +2073,11 @@ bool set_api_key(bool on, std::string & error) {
                 return false;
             }
         }
-        if (std::rename(tmp.c_str(), kApiKey) != 0) {
+        if (std::rename(tmp.c_str(), kApiKey.c_str()) != 0) {
             error = std::string("could not write ") + kApiKey + ": " + std::strerror(errno);
             return false;
         }
-    } else if (::unlink(kApiKey) != 0 && errno != ENOENT) {
+    } else if (::unlink(kApiKey.c_str()) != 0 && errno != ENOENT) {
         error = std::string("could not delete ") + kApiKey + ": " + std::strerror(errno);
         return false;
     }
@@ -2504,22 +2506,19 @@ static int prompts_expand_route(const std::string & m, const std::string & p, co
 // The GGUF and the tokenizer safetensors are looked up at fixed places, see
 // docs/NEMOTRON-LABS.md. The PNG lands in outputs like a generated image.
 namespace nemotron_labs {
-constexpr const char * kGguf      = "/data/PS5SD/models/nemotron/Nemotron-Labs-Image-30B-A3B-IQ2_XXS-pad.gguf";
-constexpr const char * kTokenizer = "/data/PS5SD/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors";
-
 // The tokenizer and L24SQ decoder weights: where the catalog puts them
 // (models/nemotron/), else the place the docs had first (2.2.0 to 2.2.6).
 std::string tokenizer() {
-    const std::string in_models =
-        "/data/PS5SD/models/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors";
-    return ::access(in_models.c_str(), R_OK) == 0 ? in_models : std::string(kTokenizer);
+    const std::string in_models = data_root() + "/models/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors";
+    return ::access(in_models.c_str(), R_OK) == 0 ? in_models
+                                                  : data_root() + "/nemotron/Nemotron-Labs-Image-Tokenizer/model.safetensors";
 }
 
 // The GGUF of the quant picked in the model list (models/active), else IQ2_XXS.
 std::string gguf() {
     if (!ps5sd::g_nemotron_file.empty()) return ps5sd::g_nemotron_file;
     const std::string d = ps5sd::nemotron_default_gguf();  // the main entry: IQ3_XXS_S, else IQ2_XXS
-    return d.empty() ? std::string(kGguf) : d;
+    return d.empty() ? data_root() + "/models/nemotron/Nemotron-Labs-Image-30B-A3B-IQ2_XXS-pad.gguf" : d;
 }
 
 std::mutex  mu;
@@ -2749,6 +2748,22 @@ extern "C" int sd_app_request(const char * method, const char * path, const char
         mover().cancel();
         out    = move_state_json(mover().state());
         status = 200;
+    } else if (m == "POST" && p == "storage/data-folder") {
+        // {"folder": "PRISM"|"PS5SD"}: the data folder the next start uses (data_root.hpp).
+        const nlohmann::json j = body != nullptr ? nlohmann::json::parse(body, body + body_len, nullptr, false)
+                                                 : nlohmann::json();
+        std::string folder = j.is_object() ? j.value("folder", "") : "";
+        std::string error;
+        if (folder.empty()) {
+            out    = error_json("the body needs {\"folder\": \"PRISM\" or \"PS5SD\"}");
+            status = 400;
+        } else if (!write_data_folder_choice(folder, error)) {
+            out    = error_json(error);
+            status = 400;
+        } else {
+            out    = std::string("{\"ok\": true, \"folder\": \"") + folder + "\", \"next_start\": true}";
+            status = 200;
+        }
     } else if (m == "GET" && p == "icon.png") {
         std::ifstream      in(kIcon, std::ios::binary);
         std::ostringstream bytes;
@@ -3318,7 +3333,7 @@ extern "C" void sd_activity_job_end(int ok, const char * output_path) {
         if (reason.compare(0, prefix.size(), prefix) == 0) {
             reason.erase(0, prefix.size());
         }
-        set_phase("Generation failed", reason.empty() ? "See /data/PS5SD/app.log" : reason);
+        set_phase("Generation failed", reason.empty() ? "See " + kLog : reason);
         return;
     }
     // The drive the setting usb_copy names, "" when it is off.
@@ -3353,9 +3368,9 @@ extern "C" void sd_activity_job_end(int ok, const char * output_path) {
 }
 
 int main(int, char **) {
-    mkdir(kDir, 0777);
-    for (const char * dir : { kEmbeddings, kPresets, kUpscalers, kTags }) {
-        mkdir(dir, 0777);  // uploads, downloads and sd-server's lists expect them
+    mkdir(kDir.c_str(), 0777);
+    for (const std::string & dir : { kEmbeddings, kPresets, kUpscalers, kTags }) {
+        mkdir(dir.c_str(), 0777);  // uploads, downloads and sd-server's lists expect them
     }
     // Models and LoRAs: on the console, or on the drive storage.txt names. A drive that is not
     // mounted stays their place (nothing is made under its empty mount point), and GET storage says so.
@@ -3373,13 +3388,13 @@ int main(int, char **) {
     // stdout and stderr to a file the PC can fetch over FTP. Both append: with
     // "w", stdout kept its own offset and wrote over what stderr had appended
     // (the start of every error line). The file is emptied first instead.
-    if (std::FILE * log = std::fopen(kLog, "w")) {
+    if (std::FILE * log = std::fopen(kLog.c_str(), "w")) {
         std::fclose(log);
     }
-    if (std::freopen(kLog, "a", stdout) != nullptr) {
+    if (std::freopen(kLog.c_str(), "a", stdout) != nullptr) {
         setvbuf(stdout, nullptr, _IOLBF, 0);
     }
-    if (std::freopen(kLog, "a", stderr) != nullptr) {
+    if (std::freopen(kLog.c_str(), "a", stderr) != nullptr) {
         setvbuf(stderr, nullptr, _IONBF, 0);
     }
     std::printf("ps5sd: version " PS5SD_VERSION ", stable-diffusion.cpp %s (%s)\n", sd_version(), sd_commit());
@@ -3401,11 +3416,11 @@ int main(int, char **) {
     // One device-local heap over the whole pool (RADV splits an APU's 2/3 to
     // 1/3), and a HOME, which a title lacks and libraries look up.
     setenv("radv_enable_unified_heap_on_apu", "true", 1);
-    setenv("HOME", kDir, 0);
+    setenv("HOME", kDir.c_str(), 0);
     // Mesa's shader cache in the app's folder. Mesa looks under $HOME/.cache,
     // and on the console it kept none there: every start compiled every
     // shader again. With the folder named it does (docs/CONSOLE.md).
-    setenv("MESA_SHADER_CACHE_DIR", (std::string(kDir) + "/.cache/mesa").c_str(), 0);
+    setenv("MESA_SHADER_CACHE_DIR", (kDir + "/.cache/mesa").c_str(), 0);
     // Driver and backend switches to measure with, one NAME=value a line in
     // env.txt, set before the GPU opens; only the driver's, ggml's, sd's and
     // the app's own (PS5SD_VIDEOOUT).
@@ -3493,9 +3508,9 @@ int main(int, char **) {
         dl.loras_there        = g_loras_there;
         dl.upscalers_dir      = kUpscalers;
         dl.presets_dir        = kPresets;
-        dl.queue_file         = std::string(kDir) + "/downloads.json";
-        dl.hf_token_file      = std::string(kDir) + "/hf-token.txt";
-        dl.civitai_token_file = std::string(kDir) + "/civitai-token.txt";
+        dl.queue_file         = kDir + "/downloads.json";
+        dl.hf_token_file      = kDir + "/hf-token.txt";
+        dl.civitai_token_file = kDir + "/civitai-token.txt";
         // For measuring (env.txt): PS5SD_DL_CONNECTIONS (16), PS5SD_DL_PIECE_MIB (8).
         if (const char * v = std::getenv("PS5SD_DL_CONNECTIONS"); v != nullptr && std::atoi(v) > 0) {
             dl.connections = std::atoi(v);

@@ -570,7 +570,7 @@
       </div>
       <section class="panel" id="pnl-nodl" style="display:none">
         <div class="ph"><h2>Downloads are off</h2></div>
-        <p class="hint">This version of the PRISM app cannot download models. Copy model files into /data/PS5SD/models on the console, then press Refresh.</p>
+        <p class="hint">This version of the PRISM app cannot download models. Copy model files into /data/PRISM/models on the console (or /data/PS5SD/models on a classic install), then press Refresh.</p>
       </section>
       <div id="gv-civ" style="display:none">
         <section class="panel" id="pnl-civ">
@@ -675,6 +675,12 @@
       <div class="ph"><h2>Storage</h2><button type="button" id="st-refresh">Refresh</button></div>
       <div class="stline" id="st-line"></div>
       <div id="st-used"></div>
+      <div id="st-data" style="display:none">
+        <div class="sublabel">Data folder</div>
+        <div class="stline" id="st-data-line"></div>
+        <div id="st-data-btns"></div>
+        <p class="hint" id="st-data-hint">The folder that holds the models, presets, settings and key. PRISM is the new folder; PS5SD is the classic one an older install used. A change applies at the next start.</p>
+      </div>
       <div id="st-models" style="display:none">
         <div class="sublabel">Models and LoRAs</div>
         <div class="stline" id="st-where"></div>
@@ -682,11 +688,11 @@
         <p class="hint bad" id="st-gone" style="display:none"></p>
         <div id="st-mvbox"></div>
         <div id="st-drives"></div>
-        <p class="hint" id="st-mvhint">Extended storage is the M.2 SSD, or a USB drive that the PS5 formatted as extended storage. A USB drive must be exFAT: FAT32 holds no file of 4 GB or more. Models and LoRAs go to the folder PS5SD on the drive.</p>
+        <p class="hint" id="st-mvhint">Extended storage is the M.2 SSD, or a USB drive that the PS5 formatted as extended storage. A USB drive must be exFAT: FAT32 holds no file of 4 GB or more. Models and LoRAs go to the app&#39;s folder on the drive (PRISM, or PS5SD on a classic install).</p>
       </div>
       <div class="sublabel">USB drives</div>
       <div id="st-usb"></div>
-      <p class="hint">Copies go to the folder PS5SD on the drive, which must be formatted exFAT or FAT32. A file that is already there with the same size is skipped.</p>
+      <p class="hint">Copies go to the app&#39;s folder on the drive (PRISM, or PS5SD on a classic install), which must be formatted exFAT or FAT32. A file that is already there with the same size is skipped.</p>
     </section>
     <section class="panel" id="pnl-fan" style="display:none">
       <div class="ph"><h2>Fan</h2><button type="button" class="info" data-help="help-fan" aria-label="More about the fan modes">&#9432;</button></div>
@@ -764,7 +770,7 @@
     <p><b>Enhance</b> under the prompt lets the model's own text encoder write a fuller prompt from yours: the subject, the setting, the style, the light and the composition, in one paragraph in English. It takes about half a minute. Nothing is downloaded for it and nothing leaves the console. The text is written as a job in the queue, so it waits while an image is made, and <b>Stop</b> ends it. <b>Undo</b> gives your prompt back, and Enhance once more writes another version of it.</p>
     <p>The button is there for the models whose text encoder is a chat model: Z-Image, FLUX.2 Klein 4B, FLUX.3 Klein, Krea 2, Ideogram 4.6, FLUX.2 Klein 9B and MOSS-Image. The other models have no such encoder (SDXL, SD 1.5, Anima). Words in quotation marks stay as they are, so a sign keeps its text. A prompt with <code>{a|b}</code> or a <code>__name__</code> is not rewritten; <code>__lora__</code> stays as typed. With <b>Random prompt for each image</b> on, the prompt box is not used, so there is nothing to enhance.</p>
     <h2 id="help-labs">Nemotron Labs — experimental</h2>
-    <p><b>Nemotron-Labs-Image-30B-A3B</b> (NVIDIA) is an autoregressive image generator: it writes the picture as visual tokens with llama.cpp, then the L24SQ decoder turns them into pixels. Pick a quant under Models to use it. It is <b>experimental</b>: 1024×1024 fixed, prompt and seed only (no negative prompt, steps, CFG, LoRAs or ControlNet), and about 3–4 minutes an image. Its two files live in <code>/data/PS5SD/models/nemotron/</code> (the GGUF) and <code>/data/PS5SD/nemotron/</code> (the tokenizer). The model is under NVIDIA's OneWay non-commercial licence. Enhance is not available with it: that needs a diffusion model's text encoder.</p>
+    <p><b>Nemotron-Labs-Image-30B-A3B</b> (NVIDIA) is an autoregressive image generator: it writes the picture as visual tokens with llama.cpp, then the L24SQ decoder turns them into pixels. Pick a quant under Models to use it. It is <b>experimental</b>: 1024×1024 fixed, prompt and seed only (no negative prompt, steps, CFG, LoRAs or ControlNet), and about 3–4 minutes an image. Its two files live in the data folder: <code>models/nemotron/</code> (the GGUF) and <code>nemotron/</code> (the tokenizer). The model is under NVIDIA's OneWay non-commercial licence. Enhance is not available with it: that needs a diffusion model's text encoder.</p>
     <h2 id="help-caption">Caption: what a picture shows</h2>
     <p><b>Caption</b> in the viewer (on an image) lets the loaded text encoder read the picture and write what it shows: the subject, the setting, the style, the light, the colours and the composition. It needs a Qwen3-VL text encoder with its vision weights (the Ideogram 4.6 preset carries them); the button is there only while such a model is loaded. The caption is written as a job in the queue, so it waits while an image is made, and <b>Stop</b> ends it. <b>Copy</b> copies the text, <b>Use as prompt</b> puts it into the prompt box of the Create tab, and <b>Save</b> keeps it in the file's metadata next to the gallery, as its name and tags are (not in the PNG). The viewer shows a kept caption under what made the image, and the search finds it.</p>
     <h2 id="help-extend">Extend a picture</h2>
@@ -808,7 +814,7 @@
     <h2 id="help-upscale-button">Upscale button</h2>
     <p>The Upscale button under an image and in the gallery runs the upscaler picked in Settings over the image (4 times as wide and high for most). The result goes into the gallery.</p>
     <h2 id="help-faces">Fix faces</h2>
-    <p>A second pass with ADetailer, after the image: a small face detector (YOLOv8, <code>face_yolov8n.safetensors</code> in <code>/data/PS5SD/adetailer</code>) finds the faces and each one is redrawn at 512 px with the prompt. It helps most with small faces in full-body or group pictures, and adds a few seconds to each image. The group is there only while the detector file is on the console.</p>
+    <p>A second pass with ADetailer, after the image: a small face detector (YOLOv8, <code>face_yolov8n.safetensors</code> in <code>adetailer</code> of the data folder) finds the faces and each one is redrawn at 512 px with the prompt. It helps most with small faces in full-body or group pictures, and adds a few seconds to each image. The group is there only while the detector file is on the console.</p>
     <h2 id="help-link">Add by link</h2>
     <p>A link to a file on huggingface.co, or a Civitai model version (a link that ends in modelVersionId=...). A Civitai page without a version takes its newest version. A civitai.red link works like the same link on civitai.com. The file goes into the models, loras or upscalers folder on the console, as picked in front of the link; a Civitai LoRA goes to loras by itself. A Civitai link of the form <code>civitai.com/api/download/models/&lt;version&gt;</code> works too, and so does a Hugging Face link with <code>/blob/</code> in it. Only https links are taken.</p>
     <h2 id="help-upload">Upload</h2>
@@ -849,7 +855,7 @@
     <span id="gsel-n"></span>
     <button type="button" id="gsel-all">All</button>
     <button type="button" id="gsel-dl" title="One file as it is, several as one ZIP">Download</button>
-    <button type="button" id="gsel-usb" title="Copy the selected files to a USB drive, into the folder PS5SD">Copy to USB</button>
+    <button type="button" id="gsel-usb" title="Copy the selected files to a USB drive, into the app's folder">Copy to USB</button>
     <button type="button" class="danger" id="gsel-del">Delete</button>
   </div>
   <div class="gselbar" id="gsel-drives" style="display:none" role="group" aria-label="USB drive"></div>

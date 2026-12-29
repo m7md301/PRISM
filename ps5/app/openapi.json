@@ -8964,6 +8964,65 @@
           }
         }
       }
+    },
+    "/ps5sd/v1/app/storage/data-folder": {
+      "post": {
+        "tags": [
+          "web UI"
+        ],
+        "operationId": "setStorageDataFolder",
+        "summary": "Choose the data folder the next start uses",
+        "description": "`{\"folder\": \"PRISM\"}` (the new folder) or `{\"folder\": \"PS5SD\"}` (the classic folder of an older install). The choice is saved in `/data/prism-data-folder.txt` and applies at the next start; the folder is made then. `GET storage` says the folder now and the one the next start uses (`data_folder`).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "folder"
+                ],
+                "properties": {
+                  "folder": {
+                    "type": "string",
+                    "enum": [
+                      "PRISM",
+                      "PS5SD"
+                    ],
+                    "example": "PRISM"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The choice is saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "folder": {
+                      "type": "string"
+                    },
+                    "next_start": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not PRISM or PS5SD, or the file could not be written."
+          }
+        }
+      }
     }
   },
   "components": {

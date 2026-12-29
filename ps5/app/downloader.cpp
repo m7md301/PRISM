@@ -3,6 +3,7 @@
 // downloader (ps5/ps5lm/app.cpp), the queue its app's (ps5/app/market.cpp).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "downloader.hpp"
+#include "data_root.hpp"
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -206,10 +207,10 @@ std::string http_failure(const HttpResponse & r, const Url & first) {
     if (r.status == 401 || r.status == 403) {
         if (first.host == "civitai.com") {
             return "Civitai refused it (HTTP " + std::to_string(r.status) +
-                   "): this model needs an API token in /data/PS5SD/civitai-token.txt";
+                   "): this model needs an API token in " + data_root() + "/civitai-token.txt";
         }
         return "refused (HTTP " + std::to_string(r.status) + ")" + (hf_message.empty() ? "" : ": " + hf_message) +
-               "; a gated or private repository needs a token in /data/PS5SD/hf-token.txt";
+               "; a gated or private repository needs a token in " + data_root() + "/hf-token.txt";
     }
     if (r.status == 429) {
         return source_name(first.host) +

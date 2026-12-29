@@ -29,7 +29,7 @@ Or take the artifacts from the run's page. Fork the repository and run the workf
 Docker emulates x86-64, which works but makes the RADV build take hours; use CI there.
 
 ```sh
-git clone --recursive https://github.com/Darkatek7/PS5SD && cd PS5SD
+git clone --recursive https://github.com/Darkatek7/PRISM && cd PS5SD
 docker build --platform linux/amd64 -t ps5sd-build docker/
 docker run --rm -it --platform linux/amd64 -v "$PWD":/work ps5sd-build scripts/setup-deps.sh
 docker run --rm -it --platform linux/amd64 -v "$PWD":/work ps5sd-build scripts/build-app.sh
@@ -45,7 +45,7 @@ On Arch (or an Arch distribution in WSL2, with the repository on the Linux files
 
 ```sh
 sudo pacman -Syu --needed $(sed 's/#.*//' docker/packages.txt | xargs)
-git clone --recursive https://github.com/Darkatek7/PS5SD && cd PS5SD
+git clone --recursive https://github.com/Darkatek7/PRISM && cd PS5SD
 scripts/setup-deps.sh
 scripts/build-app.sh
 ```

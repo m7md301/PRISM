@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sd_plan.hpp"
+#include "data_root.hpp"
 
 #include "ggml.h"
 
@@ -1208,7 +1209,7 @@ Plan plan_from_headers(const PlanInput & in, const std::vector<FileHeader> & hea
     const FileHeader * diff  = slot(kSlotDiffusion);
     const FileHeader * main_file = diff ? diff : model;
     if (!main_file) {
-        plan.error = "no model: put its path in /data/PS5SD/model.txt or --model in app-args.txt";
+        plan.error = "no model: put its path in " + data_root() + "/model.txt or --model in app-args.txt";
         return plan;
     }
     for (const FileHeader * h : { model, diff }) {

@@ -8,20 +8,21 @@ PRISM runs the models stable-diffusion.cpp supports:
 - Wan 2.1 and Wan 2.2 TI2V 5B, for short videos (the second also from a picture); see **Video** below;
 - Z-Image, MOSS-Image (see **MOSS-Image** below), Anima (see **Anima** below), Qwen-Image, Krea 2 (see **Krea 2 Turbo** below) and others; see stable-diffusion.cpp's [docs](https://github.com/leejet/stable-diffusion.cpp/tree/master/docs).
 
-It reads `.safetensors`, `.gguf`, `.ckpt` and `.sft` files. Everything lives under `/data/PS5SD` on the console:
+It reads `.safetensors`, `.gguf`, `.ckpt` and `.sft` files. Everything lives under `/data/PRISM` on the console: *(an install from before 2.2.12 may keep the classic folder `/data/PS5SD`: the app uses it while it is the
+only one there, and Settings, **Storage** switches between the two — the choice applies at the next start)*
 
 | Folder | What goes there |
 |---|---|
-| `/data/PS5SD/models` | model files; a single-file checkpoint directly here shows up in the library by itself |
-| `/data/PS5SD/models/diffusion_models`, `text_encoders`, `vae`, `controlnet`, `tokenizers` | the parts of multi-file models (FLUX, Z-Image, MOSS-Image) and ControlNets (see **ControlNet** below); any subfolder works, these are the catalog's |
-| `/data/PS5SD/presets` | one `<id>.txt` per multi-file model, or per checkpoint that needs its own options |
-| `/data/PS5SD/loras` | LoRAs, with their info (`name.json`) and picture (`name.preview.png`); see **LoRAs** below |
-| `/data/PS5SD/embeddings` | textual inversions (embeddings) for sd.cpp, passed as `--embd-dir` |
-| `/data/PS5SD/upscalers` | upscalers (ESRGAN, `.pth`): see **Upscalers** below |
-| `/data/PS5SD/tags` | tag files (`.csv` or `.txt`) for the prompt's tag completion; see [API.md](API.md#tag-completion) |
+| `/data/PRISM/models` | model files; a single-file checkpoint directly here shows up in the library by itself |
+| `/data/PRISM/models/diffusion_models`, `text_encoders`, `vae`, `controlnet`, `tokenizers` | the parts of multi-file models (FLUX, Z-Image, MOSS-Image) and ControlNets (see **ControlNet** below); any subfolder works, these are the catalog's |
+| `/data/PRISM/presets` | one `<id>.txt` per multi-file model, or per checkpoint that needs its own options |
+| `/data/PRISM/loras` | LoRAs, with their info (`name.json`) and picture (`name.preview.png`); see **LoRAs** below |
+| `/data/PRISM/embeddings` | textual inversions (embeddings) for sd.cpp, passed as `--embd-dir` |
+| `/data/PRISM/upscalers` | upscalers (ESRGAN, `.pth`): see **Upscalers** below |
+| `/data/PRISM/tags` | tag files (`.csv` or `.txt`) for the prompt's tag completion; see [API.md](API.md#tag-completion) |
 
 The models and the LoRAs can move to the M.2 SSD or a USB drive: see **Models on another drive** below.
-Their folders are then `/mnt/<drive>/PS5SD/models` and `/mnt/<drive>/PS5SD/loras`.
+Their folders are then `/mnt/<drive>/PRISM/models` and `/mnt/<drive>/PRISM/loras`.
 
 There are four ways to get a model there:
 
@@ -47,7 +48,7 @@ There are four ways to get a model there:
 3. Keep the page open until it is done. A model or preset is then in the list; press **Use**.
 
 - The file keeps its name, and an existing file is not replaced. To replace one, delete it first.
-- A model goes into `/data/PS5SD/models` itself. A model of several files needs a preset that names
+- A model goes into `/data/PRISM/models` itself. A model of several files needs a preset that names
   them (below); upload the preset last, as a Preset. Until then the Models tab marks each of its files
   **Part of a model** (the diffusion model, the text encoder, the VAE), and they cannot be used alone.
   **Get more** installs such models with all their files and the preset.
@@ -69,7 +70,7 @@ no password.
 **With an FTP client** (FileZilla, WinSCP, Cyberduck):
 
 1. Connect to `<console IP>`, port `2121`, as an anonymous user, in plain FTP (not SFTP).
-2. Go to `/data/PS5SD/models`. Create it if it is not there yet; the app creates it on its first start.
+2. Go to `/data/PRISM/models`. Create it if it is not there yet; the app creates it on its first start.
 3. Upload the file. For a multi-file model, upload each part into the folder its preset names.
 4. In the web UI, open **Models** and press **Refresh**. A single-file checkpoint shows up as itself.
    A multi-file model needs a preset first (below).
@@ -78,11 +79,11 @@ no password.
 **From a terminal** (curl comes with Windows, macOS and Linux):
 
 ```sh
-curl -T myModel.safetensors ftp://<console IP>:2121/data/PS5SD/models/
-curl --ftp-create-dirs -T ae.safetensors ftp://<console IP>:2121/data/PS5SD/models/vae/
+curl -T myModel.safetensors ftp://<console IP>:2121/data/PRISM/models/
+curl --ftp-create-dirs -T ae.safetensors ftp://<console IP>:2121/data/PRISM/models/vae/
 ```
 
-**With this repository's script**, which uploads the file, checks its size and writes `/data/PS5SD/model.txt`.
+**With this repository's script**, which uploads the file, checks its size and writes `/data/PRISM/model.txt`.
 A running title keeps its model until you press **Use** in the web UI or restart the title:
 
 ```sh
@@ -103,7 +104,7 @@ Notes:
 ## Presets: models of several files, and options
 
 A single-file checkpoint loads with the server's default options. A preset is a text file in
-`/data/PS5SD/presets`. Its file name without `.txt` is the model's id. It holds:
+`/data/PRISM/presets`. Its file name without `.txt` is the model's id. It holds:
 
 - `# name:` the name shown in the web UI;
 - `# defaults:` the settings the web UI applies when you press **Use**, and, with the preset loaded, the
@@ -115,7 +116,7 @@ A single-file checkpoint loads with the server's default options. A preset is a 
   already). The Create tab shows them above its prompt fields;
 - the server's options, one per line, with the option and its value on separate lines.
 
-Paths are relative to `/data/PS5SD/models` unless they start with `/`.
+Paths are relative to `/data/PRISM/models` unless they start with `/`.
 
 An SDXL finetune (for example a Civitai checkpoint) with the fixed SDXL VAE:
 
@@ -212,7 +213,7 @@ Check the lines and press **Save**. **Use** on the new preset loads it. For a fa
 model's page on Hugging Face or Civitai names its text encoder and VAE.
 
 **Export .txt** in a preset's ⋯ menu saves its file. Upload it as **Preset (.txt)** to use it on another
-console. Its paths are relative to `/data/PS5SD/models`, so that console needs the same files in the same
+console. Its paths are relative to `/data/PRISM/models`, so that console needs the same files in the same
 folders.
 
 ### Files made for ComfyUI
@@ -244,7 +245,7 @@ It needs three files:
 
 - the model: paste
   `https://huggingface.co/realrebelai/KREA-2_GGUFs/resolve/main/TURBO/Krea-2-Turbo-Q4_K_M.gguf` under
-  **Get more** as a Model (7.2 GB). It goes into `/data/PS5SD/models`;
+  **Get more** as a Model (7.2 GB). It goes into `/data/PRISM/models`;
 - the text encoder `text_encoders/Qwen3VL-4B-Instruct-Q4_K_M.gguf`: FLUX.3 Klein from the catalog has it;
 - the VAE `vae/wan_2.1_vae.safetensors`: Wan 2.1 from the catalog has it.
 
@@ -286,7 +287,7 @@ picture well. The catalog has it twice, under **Get more**:
   colours are more natural. 20 steps take about 4 min 35 s; OpenMOSS uses 50.
 
 Both use Qwen3.5 9B as the text encoder, its tokenizer (`--tokenizer`, a `.json` in
-`/data/PS5SD/models/tokenizers`) and the FLUX.2 VAE, which FLUX.2 Klein from the catalog has too. Each is
+`/data/PRISM/models/tokenizers`) and the FLUX.2 VAE, which FLUX.2 Klein from the catalog has too. Each is
 9.4 GB, of which the two share 6 GB. Sizes are multiples of 16. MOSS-Image LoRAs (on Civitai as base model
 "MOSS Image") work with both. **Enhance** works with it too: Qwen3.5 9B writes with its own output head
 (`output.weight`) and the `tokenizer.json` above; 32 tags took about 11 s at 39 prompt tokens
@@ -402,7 +403,7 @@ FLUX.2 Klein 4B and 9B, FLUX.3 Klein, Z-Image Turbo, MOSS-Image, Wan 2.1 and Wan
 Put the preset in place like a model file, with FTP or the script:
 
 ```sh
-curl -T my-finetune.txt ftp://<console IP>:2121/data/PS5SD/presets/
+curl -T my-finetune.txt ftp://<console IP>:2121/data/PRISM/presets/
 PS5_HOST=<console IP> scripts/ps5sd-app.sh model my-finetune
 ```
 
@@ -444,7 +445,7 @@ Getting one onto the console:
   **Search Civitai** below).
 - **Download**: under **Get more**, **Civitai** or **Hugging Face**, **Add by link**: pick **LoRA** and paste the
   link. A Civitai link to a LoRA goes to the loras folder by itself.
-- **FTP**: into `/data/PS5SD/loras`; subfolders work.
+- **FTP**: into `/data/PRISM/loras`; subfolders work.
 
 The Models tab offers three with one click, under **Get more**. DMD2 and SDXL-Lightning make an SDXL model fast, CausVid a
 Wan 2.1 1.3B video model: use CFG 1 and the steps and sampler of the table.
@@ -528,7 +529,7 @@ loads the next results.
 
 Some files on Civitai need an account, and gated models on Hugging Face need a token. Under **Get more**,
 **Civitai** has **Civitai API key** and **Hugging Face** has **Hugging Face token**: paste the key and press
-**Save**. The console keeps it in `/data/PS5SD/civitai-token.txt` or `/data/PS5SD/hf-token.txt` (you can write
+**Save**. The console keeps it in `/data/PRISM/civitai-token.txt` or `/data/PRISM/hf-token.txt` (you can write
 the files yourself) and never sends it back: the page only shows **Set** or **Not set**. **Remove** deletes the
 file.
 
@@ -557,7 +558,7 @@ The Models tab offers two with one click, under **Get more**:
 Both are byte for byte the files of [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)'s releases
 (BSD-3-Clause). Others (4x-UltraSharp, the models on [OpenModelDB](https://openmodeldb.info) with the
 ESRGAN or MoSR architecture): a Hugging Face or Civitai link as **Upscaler** under **Add by link**, a
-`.pth` file as **Upscaler** under **Upload**, or by FTP into `/data/PS5SD/upscalers` (no subfolders).
+`.pth` file as **Upscaler** under **Upload**, or by FTP into `/data/PRISM/upscalers` (no subfolders).
 Most make an image 4 times as wide and high; an Upscale of a 1024x1024 image is 4096x4096.
 
 ## Video
@@ -627,7 +628,7 @@ files with the other Wan entry, so getting both costs 23 MB more.
 
 The video is a WebM file (VP8, about 4 MB for 33 frames and 10 MB for 81). It plays on the page in Chrome, Firefox and Edge.
 Safari on iPhone may not play WebM; download the file and play it in VLC. Videos are saved in
-`/data/PS5SD/outputs` as `sd_<date>_<time>_<n>.webm`.
+`/data/PRISM/outputs` as `sd_<date>_<time>_<n>.webm`.
 
 The gallery shows a video with a ▶ mark. Its viewer plays it, and Download and Delete work as they do for
 images. The TV shows the progress of a video run, but not the video: the dashboard draws images only.
@@ -794,7 +795,7 @@ lines to that model's preset, among its other options:
 controlnet/xinsir-canny-sdxl-v2.safetensors
 ```
 
-Edit the preset on the Models tab (**⋯**, **Edit text**), or in `/data/PS5SD/presets`. A checkpoint with no
+Edit the preset on the Models tab (**⋯**, **Edit text**), or in `/data/PRISM/presets`. A checkpoint with no
 preset of its own needs one first: set up the Create tab, then press **Save as preset**, which copies
 the model's VAE and tiling options. Changed settings count from the next load of the preset, so press
 **Use** on it.
@@ -805,7 +806,7 @@ not with SD 1.5 or FLUX. With a model that has no ControlNet, the guide image is
 Other SDXL ControlNets work the same way, for example OpenPose or depth
 (`xinsir/controlnet-openpose-sdxl-1.0`). PS5SD has only Canny built in, so the guide for those must already
 be a pose or depth image: make it elsewhere, use it as the guide, and turn **Find the edges first (Canny)**
-off. Put the model file in `/data/PS5SD/models/controlnet/`, by FTP into that folder, or with
+off. Put the model file in `/data/PRISM/models/controlnet/`, by FTP into that folder, or with
 `POST /ps5sd/v1/app/downloads` and `{"url": "...", "dest": "controlnet/<name>.safetensors"}`
 ([API.md](API.md)). The subfolder matters: a `.safetensors` file directly in `models` shows up in the library
 as a checkpoint. Then add it to a preset as above.
@@ -871,7 +872,7 @@ must fit together, plus the working memory for one image.
 | FLUX.1 dev or schnell in f16 (24 GB) | | no; use a Q4 or Q5 `.gguf` |
 
 If a model does not load, the server goes back to the last one that worked. The reason is in
-`/data/PS5SD/app.log`.
+`/data/PRISM/app.log`.
 
 ## Models on another drive
 
@@ -899,7 +900,7 @@ extended storage at `/mnt/ext0`) or on a USB drive (`/mnt/usb0` to `usb7`, exFAT
   long as a copy: 17.8 GB of LoRAs onto a copy on `ext0` took about 4 minutes. Before 1.12.1 the same size
   was enough, so an older file of the same name and size stayed and the newer one was deleted.
 - Moving back works the same way: **Move here** on the console.
-- The folders on the drive are `PS5SD/models` and `PS5SD/loras`. Files you put there yourself (over FTP, or
+- The folders on the drive are `PRISM/models` and `PRISM/loras`. Files you put there yourself (over FTP, or
   from a PC) are in the library like the others.
 - A model's download or upload goes to the drive the models are on, a LoRA's to the drive the LoRAs are on.
   **Free on ...** in **Get more** is the room on the models' drive.
@@ -923,7 +924,7 @@ a USB drive brings them back without downloading them again.
 
 1. In Settings, under **Storage**, each other drive also has **Copy here**, with the box **Presets** next to
    **Models** and **LoRAs**. The page says how much it copies, and asks first.
-2. The files are copied to `PS5SD/models`, `PS5SD/loras` and `PS5SD/presets` on the drive. Nothing changes
+2. The files are copied to `PRISM/models`, `PRISM/loras` and `PRISM/presets` on the drive. Nothing changes
    on the console: images can be made meanwhile. Downloads and uploads cannot start until it is done.
 3. A drive with a copy says **A copy on this drive**, with a box for each folder it holds, and has **Load from
    this drive**. It copies the files that are missing back to where the app keeps them now. A file that is

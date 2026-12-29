@@ -419,8 +419,9 @@ bool user_ftpsrv_works(FtpWriter & ftp, std::string & error) {
     std::lock_guard<std::mutex> lock(m);
     if (works < 0) {
         std::string check_error;
-        works = ftp.write_at(kFtpCheckFile, 0, "x", 1, check_error) ? 1 : 0;
-        ::unlink(kFtpCheckFile);
+        const std::string check_file = ftp_check_file();
+        works = ftp.write_at(check_file, 0, "x", 1, check_error) ? 1 : 0;
+        ::unlink(check_file.c_str());
         if (works) {
             std::printf("ps5sd: ftpsrv: the one on %d works\n", kFtpsrvPort);
         } else {

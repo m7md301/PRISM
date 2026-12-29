@@ -20,6 +20,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "data_root.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -463,7 +465,7 @@ class GalleryCopier {
             finish("failed", error);
             return;
         }
-        const std::string dest = root_ + "/" + job.to + "/PS5SD";
+        const std::string dest = root_ + "/" + job.to + "/" + data_folder();
         for (const std::string & name : job.names) {
             if (stop_flag_) {
                 finish("failed", "the app is stopping");
@@ -511,7 +513,7 @@ class GalleryCopier {
             return;
         }
         uint64_t         bytes = 0;
-        const CopyResult r     = copy_gallery_file(*sink, outputs_, root_ + "/" + item.to + "/PS5SD", item.name, stop_flag_,
+        const CopyResult r     = copy_gallery_file(*sink, outputs_, root_ + "/" + item.to + "/" + data_folder(), item.name, stop_flag_,
                                                    bytes, error);
         if (r == CopyResult::Failed) {
             std::printf("ps5sd: usb_copy: %s: %s\n", item.name.c_str(), error.c_str());

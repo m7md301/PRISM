@@ -144,6 +144,35 @@
       box.appendChild(r);
     }
     drawUsb(d.usb || []);
+    drawDataFolder(d);
+  }
+
+  // The data folder (data_root.hpp): /data/PRISM or the classic /data/PS5SD. A choice applies at the next start.
+  function drawDataFolder(d) {
+    var f = d.data_folder;
+    show('st-data', !!f);
+    if (!f) return;
+    var next = f.next || f.folder;
+    text($('st-data-line'), 'Data folder: /data/' + f.folder +
+      (next !== f.folder ? ' — the next start uses /data/' + next : ''));
+    var box = $('st-data-btns');
+    clear(box);
+    var choices = ['PRISM', 'PS5SD'];
+    for (var i = 0; i < choices.length; i++) {
+      (function (name) {
+        var b = actionButton('Use /data/' + name + (name === 'PS5SD' ? ' (classic)' : ''), function () {
+          b.disabled = true;
+          req('POST', APP + '/storage/data-folder', { folder: name }, function (code, data) {
+            b.disabled = false;
+            if (code === 200 && data && data.ok) toast('The next start uses /data/' + name + '.', 5000);
+            else toast(errText(code, data, 'Could not change the data folder'), 6000);
+            loadStorage(null);
+          }, 10000);
+        });
+        b.disabled = (f.folder === name && next === name);
+        box.appendChild(b);
+      })(choices[i]);
+    }
   }
 
   function drawUsb(list) {

@@ -1,7 +1,7 @@
 # On the console
 
 Measurements of PS5SD on a real console. Each section names the build and the console it was taken on;
-the figures come from `/data/PS5SD/app.log` and the kernel log (klogsrv), not from estimates.
+the figures come from `/data/PRISM/app.log` and the kernel log (klogsrv), not from estimates.
 
 ## First run (2026-10-19)
 
@@ -12,7 +12,7 @@ the figures come from `/data/PS5SD/app.log` and the kernel log (klogsrv), not fr
 | stable-diffusion.cpp | `b13a482` |
 | Model | `sdxs-512-tinySDdistilled_Q8_0.gguf` (683 MB; f16 401 tensors, q8_0 209) |
 | Request | the defaults: `a photograph of an astronaut riding a horse`, 512x512, 1 step, CFG 1, euler_a, seed 42 |
-| Result | a correct 512x512 RGB PNG in `/data/PS5SD/outputs` |
+| Result | a correct 512x512 RGB PNG in `/data/PRISM/outputs` |
 
 ### Start and end
 
@@ -102,7 +102,7 @@ CI run 39310117858 (`759699f`), with a display, SDXS Q8_0.
 - The model loaded and the server answered on `0.0.0.0:7860` within seconds; the app's loopback probe
   saw it and switched the status to "Ready". Pool free with the model loaded: 10.90 of 11.44 GiB.
 - From the PC: `/sdcpp/v1/capabilities`, `/sdapi/v1/sd-models`, `/v1/models`, `/sdapi/v1/loras`, the
-  web UI at `/` (28,600 bytes) and `/ps5sd/v1/gallery` (it lists `/data/PS5SD/outputs`) all answer.
+  web UI at `/` (28,600 bytes) and `/ps5sd/v1/gallery` (it lists `/data/PRISM/outputs`) all answer.
 - `POST /sdapi/v1/txt2img`, 512x512, one step, CFG 1, euler_a: 2.33 s for the first request, then
   0.28 to 0.32 s per image, measured on the PC around the whole request (HTTP, generation, PNG, base64).
 
@@ -231,7 +231,7 @@ Disk only, no network (`PS5SD_DL_WRITETEST`): 8 MiB `write()`s one after the oth
 ## The write limit is the title's, and the way around it (2026-10-20)
 
 The limit is on the title's process, not on the disk: in the same minute that the title's writes were
-down to 2 MB/s, ftpsrv wrote 4.86 GB from the PC into `/data/PS5SD/models` at a steady 83 MB/s
+down to 2 MB/s, ftpsrv wrote 4.86 GB from the PC into `/data/PRISM/models` at a steady 83 MB/s
 (59 s). A fresh start of the title gets the 1.4 GB at full speed again.
 
 So the downloader now has ftpsrv write the files (`ftp_writer.cpp`): one FTP connection on
@@ -303,7 +303,7 @@ What the system does on "Close Game":
 
 No event reaches the title before it is suspended: `sceSystemServiceReceiveEvent` returned none, and
 `sceSystemServiceGetStatus` only showed the title in the background. So a title cannot run its own quit
-path (`/data/PS5SD/quit`) on a home-screen Close.
+path (`/data/PRISM/quit`) on a home-screen Close.
 
 | Case | Suspend | Close to `ProcessTerm()` | 0xa0d0c00f / coredump |
 |---|---|---|---|
@@ -330,7 +330,7 @@ The failing case (00:33, pid 191, a 6.9 GB download at 65 to 70 MB/s, no generat
   is stuck, ps5-opengl passes none, and an idle server (RADV) passes none either.
 - What stalls the main loop during a download is not known yet. It does not take the downloader's lock.
   Candidates: the GL present (`eglSwapBuffers`) waiting on that unfinished frame, and the once-a-second
-  `access()` of `/data/PS5SD/quit`, on the disk the download is writing to.
+  `access()` of `/data/PRISM/quit`, on the disk the download is writing to.
 
 Other observations:
 
@@ -408,7 +408,7 @@ How the server options got there, at 1024x1024:
 ## LoRAs on a q8_0 model (2026-10-20)
 
 0.1.0, FW 13.00. iLustMix v11.1 from `presets/ilustmix-portrait.txt` (`--type q8_0`, converted while
-loading), with LCM-LoRA SDXL (`latent-consistency/lcm-lora-sdxl`, 394 MB) in `/data/PS5SD/loras`.
+loading), with LCM-LoRA SDXL (`latent-consistency/lcm-lora-sdxl`, 394 MB) in `/data/PRISM/loras`.
 `POST /sdapi/v1/txt2img`, 832x1216, the prompt of the iLustMix section, seed 2026, the time around the
 whole request on the PC.
 
@@ -1173,7 +1173,7 @@ stable-diffusion.cpp's cache modes, set per request (`cache_mode`):
 ### Smaller findings
 
 - **Shader cache.** Mesa kept no shader cache: the title has a `HOME` of its own, which the app does not
-  overwrite, and `/data/PS5SD/.cache` never appeared. With `MESA_SHADER_CACHE_DIR=/data/PS5SD/.cache/mesa`
+  overwrite, and `/data/PRISM/.cache` never appeared. With `MESA_SHADER_CACHE_DIR=/data/PRISM/.cache/mesa`
   it does (about 350 KB of shaders after five models). The first Z-Image image after a start took 77.0 s with
   an empty cache and 75.8 s with a full one: ACO compiles fast, so it saves about a second a start.
 - **No integer dot products.** ggml-vulkan reports `int dot: 0`. PS5_Mesa takes the GPU's traits from GFX1013,
@@ -1244,7 +1244,7 @@ the catalog already has (stable-diffusion.cpp supports Krea 2 since `8caa3f9`):
 - It fits: after an image 1.89 GiB were free in the largest part.
 - Krea 2's licence (Krea 2 Community License) asks everyone who deploys the model for a content filter
   (section 4.2). PS5SD has none. So it is not in the catalog; `docs/MODELS.md` says how to set it up.
-- The preset from `docs/MODELS.md`, with the model in `/data/PS5SD/models` itself: 173.9 s. The Models tab
+- The preset from `docs/MODELS.md`, with the model in `/data/PRISM/models` itself: 173.9 s. The Models tab
   shows it once, as the preset.
 
 ### Where a FLUX.3 step goes
@@ -1797,16 +1797,16 @@ drive: ftpsrv's `AVBL` gives 1.7 MB for them, the room of `/mnt` itself. `AVBL /
 
 | File | Part | Into | MB/s |
 |---|---|---|---|
-| `/data/PS5SD/models/ilustmix_v111.safetensors` | 500 MB at 0 | the heap | 1694 |
+| `/data/PRISM/models/ilustmix_v111.safetensors` | 500 MB at 0 | the heap | 1694 |
 | `/mnt/ext1/GTAVIPS5.pkg` (a 212 GB file of the user's) | 500 MB at 100 GB | the heap | 1627 |
 | the same | 1000 MB at 150 GB | the Vulkan buffer | 1802 |
-| `/data/PS5SD/models/illustriousXL_v01.safetensors` | 1000 MB at 2 GB | the Vulkan buffer | 1883 |
+| `/data/PRISM/models/illustriousXL_v01.safetensors` | 1000 MB at 2 GB | the Vulkan buffer | 1883 |
 
 - The title reads the M.2 as fast as `/data`.
-- A preset that names `/mnt/ext1/PS5SD/models/sd_turbo-q8_0.gguf` (2.02 GB, put there over FTP from the PC
+- A preset that names `/mnt/ext1/PRISM/models/sd_turbo-q8_0.gguf` (2.02 GB, put there over FTP from the PC
   at 114 MB/s) loaded its tensors in 1.13 s (the read 0.88 s), and a 512x512 image in 1 step took 2.0 s.
 
-**Writing.** `PS5SD_DL_WRITETEST`, 6000 MB to `/mnt/ext1/PS5SD`:
+**Writing.** `PS5SD_DL_WRITETEST`, 6000 MB to `/mnt/ext1/PRISM`:
 
 | Writer | MB/s | Done |
 |---|---|---|
@@ -1835,7 +1835,7 @@ A local build of 1.9.0 (the move), on the same day, with Krea 2 Turbo loaded. `P
 - After the cancel, `storage.txt` still said `console`, Krea 2 loaded from `/data` again, `/data` held the
   same 216 files, and ext1 held the 5 finished copies and no `.part`. The SHA-256 of Krea 2 (7.2 GB) was the
   same on both.
-- After the move, every file was on ext1 with its size, nothing was left under `/data/PS5SD/models` and
+- After the move, every file was on ext1 with its size, nothing was left under `/data/PRISM/models` and
   `loras`, and `AVBL /data` went from 20.3 GB to 203.7 GB. Deleting the 216 old files took 8 s.
 - Krea 2 loaded from ext1, and a 512x512 image with a LoRA from ext1 (229 MB) took 24 s. A download (10 MB,
   with its info file), an upload, a note in a model's info and a delete through the API all went to ext1.
@@ -2017,14 +2017,14 @@ were added for the runs and removed afterwards.
   where they are, `what` with `gallery` or empty, a load from `ext1` and from the console (no copy there),
   the drive `nas`, and a body without `to`.
 - After the move to ext0, `storage.txt` held `ext1` and `ext0`, the library listed 62 LoRAs from ext0, and
-  sd-server started with `--lora-model-dir /mnt/ext0/PS5SD/loras`. A 512x512 image with Famegrid Spice
+  sd-server started with `--lora-model-dir /mnt/ext0/PRISM/loras`. A 512x512 image with Famegrid Spice
   (Krea 2, 1.56 GB) at 0.8 took 36.5 s, and it differed from the same seed without the LoRA. After the move
   back, `storage.txt` held `ext1` again, and Krea 2 loaded.
 - ext0 took and gave about 72 MB/s, a third of the M.2's rate. The web UI's estimate used 210 MB/s for any
   extended storage and said 85 s for 17.8 GB. It now uses 72 MB/s for ext0, also when the files come from it.
 - The web UI during a move, since 1.9.0: the move unloads the model through a switch, and the page took that
   for a failed switch. It said "Could not load Krea 2 Turbo (Q4_K_M). No model is loaded now;
-  /data/PS5SD/app.log says why.", went to Models, and the Create tab said "Download a model or pick one under
+  /data/PRISM/app.log says why.", went to Models, and the Create tab said "Download a model or pick one under
   Models". Fixed: the page asks whether a move runs, says that the model loads again when it is done, and
   stays where it is. Checked with the fixed page on the last two moves: no such message, no jump, also after
   a reload during the move, and Generate says that no images can be made during the move.

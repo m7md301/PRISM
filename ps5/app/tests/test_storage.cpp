@@ -51,10 +51,10 @@ void test_space() {
               "Not enough space on the console: it needs 7.3 GB, 5.1 GB are free.",
           "the text: " + space_shortfall(7300000000ull, 5100000000ull));
     check(space_shortfall(100, 0).find("0.0 GB are free") != std::string::npos, "no room at all");
-    check(space_shortfall(7300000000ull, 5100000000ull, "/mnt/ext1/PS5SD/models/x.gguf")
+    check(space_shortfall(7300000000ull, 5100000000ull, "/mnt/ext1/PRISM/models/x.gguf")
               .rfind("Not enough space on ext1: it needs 7.3 GB", 0) == 0,
           "a file on extended storage names the drive");
-    check(space_shortfall(7300000000ull, 5100000000ull, "/data/PS5SD/models/x.gguf").rfind("Not enough space on the console", 0) == 0,
+    check(space_shortfall(7300000000ull, 5100000000ull, "/data/PRISM/models/x.gguf").rfind("Not enough space on the console", 0) == 0,
           "a file under /data: the console");
 }
 
@@ -111,8 +111,8 @@ void test_sizes_and_json() {
     s.presets = 48000;
     check(nlohmann::json::parse(storage_json(s))["used"]["presets"] == 48000, "used: the presets' bytes");
 
-    // which kinds a drive's PS5SD folder holds (a copy to load back)
-    const fs::path root = dir / "PS5SD";
+    // which kinds a drive's PRISM folder holds (a copy to load back)
+    const fs::path root = dir / "PRISM";
     check(!folder_has_files((root / "models").string()) && kinds_with_files(root.string()).empty(), "no folder: none");
     fs::create_directories(root / "models" / "diffusion_models" / "deeper");
     write(root / "models" / "vae" / "v.safetensors.part", "half");
@@ -166,7 +166,7 @@ void test_copy() {
     LocalSink         sink;
     uint64_t          bytes = 0;
     std::string       error;
-    const std::string dest = (root / "usb0" / "PS5SD").string();
+    const std::string dest = (root / "usb0" / "PRISM").string();
     check(copy_gallery_file(sink, out.string(), dest, "sd_1.png", stop, bytes, error) == CopyResult::Copied &&
               read(dest + "/sd_1.png") == "one" && bytes == 3,
           "copied: " + error);
@@ -239,9 +239,9 @@ void test_model_drives() {
     for (const char * bad : { "", "ext2", "ext", "usb8", "USB0", "Console", "/mnt/ext1", "../ext1", "ext1/", "original_m2", "console " }) {
         check(!storage_drive_ok(bad), std::string("not a drive: ") + bad);
     }
-    check(drive_root("console") == "/data/PS5SD" && drive_root("ext1") == "/mnt/ext1/PS5SD" &&
-              drive_root("usb3") == "/mnt/usb3/PS5SD" && drive_root("ext0", "/m", "/d") == "/m/ext0/PS5SD" &&
-              drive_root("console", "/m", "/d") == "/d/PS5SD",
+    check(drive_root("console") == "/data/PRISM" && drive_root("ext1") == "/mnt/ext1/PRISM" &&
+              drive_root("usb3") == "/mnt/usb3/PRISM" && drive_root("ext0", "/m", "/d") == "/m/ext0/PRISM" &&
+              drive_root("console", "/m", "/d") == "/d/PRISM",
           "drive roots");
     check(drive_root("../x").empty() && drive_root("").empty(), "no root for a bad id");
 
@@ -307,11 +307,11 @@ void test_model_drives() {
     // the answer of GET storage
     StorageInfo s;
     auto        j = nlohmann::json::parse(storage_json(s));
-    check(j["models_on"]["drive"] == "console" && j["models_on"]["path"] == "/data/PS5SD" && j["models_on"]["there"] == true &&
+    check(j["models_on"]["drive"] == "console" && j["models_on"]["path"] == "/data/PRISM" && j["models_on"]["there"] == true &&
               j["drives"].is_array() && j["drives"].empty(),
           "defaults: " + storage_json(s));
     s.models_drive = "ext1";
-    s.models_path  = "/mnt/ext1/PS5SD";
+    s.models_path  = "/mnt/ext1/PRISM";
     s.models_there = false;
     s.drives.push_back({ "console", "console", "/data", 7 });
     s.drives.push_back({ "ext1", "extended", "/mnt/ext1", -1 });
@@ -320,15 +320,15 @@ void test_model_drives() {
     check(j["drives"][0]["has"].is_array() && j["drives"][0]["has"].empty() &&
               j["drives"][2]["has"] == nlohmann::json::array({ "loras", "presets" }),
           "drives: has");
-    check(j["models_on"] == nlohmann::json({ { "drive", "ext1" }, { "path", "/mnt/ext1/PS5SD" }, { "there", false } }),
+    check(j["models_on"] == nlohmann::json({ { "drive", "ext1" }, { "path", "/mnt/ext1/PRISM" }, { "there", false } }),
           "models_on");
-    check(j["loras_on"] == nlohmann::json({ { "drive", "console" }, { "path", "/data/PS5SD" }, { "there", true } }),
+    check(j["loras_on"] == nlohmann::json({ { "drive", "console" }, { "path", "/data/PRISM" }, { "there", true } }),
           "loras_on: its own drive");
     s.loras_drive = "usb0";
-    s.loras_path  = "/mnt/usb0/PS5SD";
+    s.loras_path  = "/mnt/usb0/PRISM";
     s.loras_there = false;
     check(nlohmann::json::parse(storage_json(s))["loras_on"] ==
-              nlohmann::json({ { "drive", "usb0" }, { "path", "/mnt/usb0/PS5SD" }, { "there", false } }),
+              nlohmann::json({ { "drive", "usb0" }, { "path", "/mnt/usb0/PRISM" }, { "there", false } }),
           "loras_on on another drive");
     check(j["drives"].size() == 3 && j["drives"][0]["id"] == "console" && j["drives"][0]["kind"] == "console" &&
               j["drives"][0]["path"] == "/data" && j["drives"][0]["free"] == 7 && j["drives"][1]["kind"] == "extended" &&

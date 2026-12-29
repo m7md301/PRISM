@@ -31,6 +31,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "data_root.hpp"
+
 #include <sys/stat.h>
 
 #include <chrono>
@@ -130,9 +132,9 @@ inline bool storage_drive_ok(const std::string & id) {
 inline std::string drive_root(const std::string & id, const std::string & mnt = "/mnt",
                               const std::string & console = "/data") {
     if (id == "console") {
-        return console + "/PS5SD";
+        return console + "/" + data_folder();
     }
-    return storage_drive_ok(id) ? mnt + "/" + id + "/PS5SD" : std::string();
+    return storage_drive_ok(id) ? mnt + "/" + id + "/" + data_folder() : std::string();
 }
 
 // Is the drive there? The console always. The others when a file system is
@@ -363,9 +365,9 @@ struct StorageInfo {
     std::vector<UsbDrive> usb;
     // Where the models and the LoRAs are (storage.txt) and the drives to choose from.
     std::vector<StorageDrive> drives;
-    std::string               models_drive = "console", models_path = "/data/PS5SD";
+    std::string               models_drive = "console", models_path = data_root();
     bool                      models_there = true;  // the drive is mounted
-    std::string               loras_drive = "console", loras_path = "/data/PS5SD";
+    std::string               loras_drive = "console", loras_path = data_root();
     bool                      loras_there = true;
 };
 
@@ -394,6 +396,11 @@ inline std::string storage_json(const StorageInfo & s) {
         { "usb", usb },
         { "models_on", { { "drive", s.models_drive }, { "path", s.models_path }, { "there", s.models_there } } },
         { "loras_on", { { "drive", s.loras_drive }, { "path", s.loras_path }, { "there", s.loras_there } } },
+        { "presets_on", { { "drive", "console" }, { "path", data_root() + "/presets" }, { "there", true } } },
+        { "data_folder",
+          { { "folder", data_folder() },
+            { "next", read_data_folder_choice() },
+            { "classic", data_folder_exists(kClassicFolder) } } },
         { "drives", drives }
     };
     return out.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);

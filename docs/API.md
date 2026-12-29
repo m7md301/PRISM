@@ -91,7 +91,7 @@ Any other status gives `http_<status>`. Before 0.9.15 most routes answered
 ## The API key
 
 With an API key, every request needs it. The key is 32 random bytes the console makes, written as 52
-letters and digits (`a-z`, `2-7`). It is kept in `/data/PS5SD/api-key.txt` and shown on the TV, under the
+letters and digits (`a-z`, `2-7`). It is kept in `/data/PRISM/api-key.txt` and shown on the TV, under the
 address, in groups of four.
 
 Turn it on in the web UI: Settings, **API key**, **Turn on**. The same place shows the key (**Show key**),
@@ -100,7 +100,7 @@ browser out (**Sign out**). A browser signs in
 with the key once; it keeps a cookie for a year. While the TV shows the key, its QR code carries it too
 (`http://<console>:7860/#key=<key>`): a phone that scans it is signed in, and the page takes the key
 out of its address. Lost the key and cannot see the TV? Delete
-`/data/PS5SD/api-key.txt` over FTP and start the title again: the key is off.
+`/data/PRISM/api-key.txt` over FTP and start the title again: the key is off.
 
 A client sends the key in one of these:
 
@@ -145,7 +145,7 @@ NAS), and turn the key on first.
 
 The key protects port 7860 only. The console's other homebrew services (ftpsrv on 2121, elfldr on 9021,
 and so on) have no password: never make them reachable from the internet. Anyone on your own network can
-read the key over FTP (`/data/PS5SD/api-key.txt`), as they can every other file.
+read the key over FTP (`/data/PRISM/api-key.txt`), as they can every other file.
 
 **Cloudflare Tunnel** (a domain on Cloudflare, nothing opened on the router). On the machine in your
 network, with [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/):
@@ -201,19 +201,19 @@ The web UI works at the root of a host name, not under a path (`https://example.
 
 The server holds one model in memory. A model is a **library entry**:
 
-- a **preset** in `/data/PS5SD/presets/<id>.txt`: the model files, the server options that suit it and
+- a **preset** in `/data/PRISM/presets/<id>.txt`: the model files, the server options that suit it and
   its default settings;
-- a **checkpoint**: a single `.safetensors`, `.ckpt` or `.gguf` file directly in `/data/PS5SD/models`
+- a **checkpoint**: a single `.safetensors`, `.ckpt` or `.gguf` file directly in `/data/PRISM/models`
   (its id is the file name).
 
 The models and the LoRAs can be on another drive (see [Moving the models and LoRAs](#moving-the-models-and-loras)).
-`/data/PS5SD/models` and `/data/PS5SD/loras` in this document then mean `/mnt/<drive>/PS5SD/models` and
-`/mnt/<drive>/PS5SD/loras`. A preset's relative paths are read from the models folder wherever it is.
+`/data/PRISM/models` and `/data/PRISM/loras` in this document then mean `/mnt/<drive>/PRISM/models` and
+`/mnt/<drive>/PRISM/loras`. A preset's relative paths are read from the models folder wherever it is.
 
-`/data/PS5SD/model.txt` names the active entry. Switching the model writes that file and loads the new
+`/data/PRISM/model.txt` names the active entry. Switching the model writes that file and loads the new
 entry into the running server. Before it loads, the server finishes the job that is running.
 
-`/data/PS5SD/server-args.txt` holds more sd-server options, one a line (an option and its value on lines of
+`/data/PRISM/server-args.txt` holds more sd-server options, one a line (an option and its value on lines of
 their own). The title reads it when it starts. With a library entry, the model options in it (`-m`,
 `--diffusion-model`, `--vae`, `--llm` and the like, with their values) are left out, because the entry names
 the model files. The other options are added after the entry's own, and an option that the title sets by
@@ -290,11 +290,11 @@ apart, and still silent) or `no ELF loader`. Without it those
 | `GET /ps5sd/v1/app/info` | `{"name": "PS5SD", "version": "1.2.1", "sd_cpp": {"version", "commit"}}` |
 | `GET /ps5sd/v1/app/docs/<name>` | `MODELS.md`, `API.md` or `openapi.json` as the title carries them (`text/markdown`, the last `application/json`), for the web UI's Help tab; any other name is a 404 |
 | `GET /ps5sd/v1/app/models` | the library; see below |
-| `GET /ps5sd/v1/app/models/files` | `{"files": [{"path", "bytes", "part", "family", "format"}]}`: every model file in `/data/PS5SD/models` and its subfolders (`path` relative to it), and the tokenizers (`.json` in `tokenizers/`, `part` `tokenizer`), by path. `part`, `family` and `format` as for a model (below). The web UI's Make a preset picks a text encoder and a VAE from these |
+| `GET /ps5sd/v1/app/models/files` | `{"files": [{"path", "bytes", "part", "family", "format"}]}`: every model file in `/data/PRISM/models` and its subfolders (`path` relative to it), and the tokenizers (`.json` in `tokenizers/`, `part` `tokenizer`), by path. `part`, `family` and `format` as for a model (below). The web UI's Make a preset picks a text encoder and a VAE from these |
 | `POST /ps5sd/v1/app/models/active` | `{"id": "<id>"}`: switch to that entry; the responses are below |
 | `DELETE /ps5sd/v1/app/models/<id>` | delete an entry; see below |
-| `POST /ps5sd/v1/app/fit` | the body of an `img_gen` or `vid_gen` request: will it fit in the GPU memory of the loaded model? The body needs `width` and `height` (`400` without them); `hires` (an object with `enabled` and `scale`), `control_image` or `"control": true` (a guide image, which has limits of its own), `video_frames` (the frame count) and `lora` (`[{"path"}]`, paths in `/data/PS5SD/loras` as `GET /ps5sd/v1/app/loras` lists them) are optional. The answer is `{"verdict", "message", "family", "width", "height", "frames"}`, with `width` and `height` of the largest pass (the hires target). `verdict` is `fits`, `tight` (larger than measured, or than every run since the model loaded: it may run out of memory, and a restart of PS5SD gives the most room) or `too_big` (measured not to fit, or LoRAs that leave too little memory); `message` says it for people. Nothing runs. Only the LoRA case refuses a run too (see "A run whose LoRAs leave too little memory" under sd-server's own API). See [CONSOLE.md](CONSOLE.md#memory-what-fits-and-why-runs-failed-2026-10-22) |
-| `GET /ps5sd/v1/app/loras` | `{"loras": [{"name", "path", "bytes", "family"}]}`: the LoRA files in `/data/PS5SD/loras` and its subfolders; `family` as for a model (below). An entry also has, when they are known, `trigger`, `triggers`, `trigger_mode`, `trigger_count`, `weight`, `base`, `preview`, `preview_nsfw_level`, `info` and `lookup` (see [LoRA info](#lora-info)) |
+| `POST /ps5sd/v1/app/fit` | the body of an `img_gen` or `vid_gen` request: will it fit in the GPU memory of the loaded model? The body needs `width` and `height` (`400` without them); `hires` (an object with `enabled` and `scale`), `control_image` or `"control": true` (a guide image, which has limits of its own), `video_frames` (the frame count) and `lora` (`[{"path"}]`, paths in `/data/PRISM/loras` as `GET /ps5sd/v1/app/loras` lists them) are optional. The answer is `{"verdict", "message", "family", "width", "height", "frames"}`, with `width` and `height` of the largest pass (the hires target). `verdict` is `fits`, `tight` (larger than measured, or than every run since the model loaded: it may run out of memory, and a restart of PS5SD gives the most room) or `too_big` (measured not to fit, or LoRAs that leave too little memory); `message` says it for people. Nothing runs. Only the LoRA case refuses a run too (see "A run whose LoRAs leave too little memory" under sd-server's own API). See [CONSOLE.md](CONSOLE.md#memory-what-fits-and-why-runs-failed-2026-10-22) |
+| `GET /ps5sd/v1/app/loras` | `{"loras": [{"name", "path", "bytes", "family"}]}`: the LoRA files in `/data/PRISM/loras` and its subfolders; `family` as for a model (below). An entry also has, when they are known, `trigger`, `triggers`, `trigger_mode`, `trigger_count`, `weight`, `base`, `preview`, `preview_nsfw_level`, `info` and `lookup` (see [LoRA info](#lora-info)) |
 | `DELETE /ps5sd/v1/app/loras/<path>` | delete one LoRA file with its info file and preview; the answer is the list as `GET` gives it |
 | `GET /ps5sd/v1/app/loras/info/<path>` | what is known about a LoRA: see [LoRA info](#lora-info) |
 | `POST /ps5sd/v1/app/loras/info/<path>` | `{"trigger": "pixel art", "triggers": [...], "trigger_mode": "all", "trigger_count": 2, "weight": 0.8, "notes": "...", "description": "..."}`: set any of these in the LoRA's info file |
@@ -346,7 +346,7 @@ apart, and still silent) or `no ELF loader`. Without it those
   LoRA works on a model of the same family.
 - `model_file` is the file name of the entry's main model file: its diffusion model, else its checkpoint.
   A saved preset has its base's. The web UI shows the presets of one model file together.
-- `model_path` is the same file's path in `/data/PS5SD/models` (`diffusion_models/flux-2-klein-4b-Q4_K_M.gguf`),
+- `model_path` is the same file's path in `/data/PRISM/models` (`diffusion_models/flux-2-klein-4b-Q4_K_M.gguf`),
   the `<path>` of the [model info](#model-info) routes; `""` when the file is elsewhere. When the file has an
   info file or a preview, the entry also has `info`, `preview`, `preview_nsfw_level` and `lookup`, as a LoRA has
   them.
@@ -476,7 +476,7 @@ version) into the info file and runs the lookup by itself when it is done; a fai
 
 ### Model info
 
-A model file has the same as a LoRA (since 1.8.6): an info file `<name>.json` next to it in `/data/PS5SD/models`, a
+A model file has the same as a LoRA (since 1.8.6): an info file `<name>.json` next to it in `/data/PRISM/models`, a
 preview `<name>.preview.<ext>`, and the same routes under `models/`:
 
 - `GET`, `POST /ps5sd/v1/app/models/info/<path>`: as [LoRA info](#lora-info). `<path>` is the entry's `model_path`
@@ -540,7 +540,7 @@ curl -X DELETE http://<console>:7860/ps5sd/v1/app/models/sd-turbo
 ## Downloading models
 
 The downloader runs on its own threads. It keeps going while the server switches models, and its queue
-survives a restart of the title (`/data/PS5SD/downloads.json`).
+survives a restart of the title (`/data/PRISM/downloads.json`).
 
 | Route | |
 |---|---|
@@ -555,8 +555,8 @@ survives a restart of the title (`/data/PS5SD/downloads.json`).
 | `GET /ps5sd/v1/app/tokens` | `{"huggingface": true, "civitai": false}`: whether a token file is there. The token is never sent |
 | `POST /ps5sd/v1/app/tokens` | `{"civitai": "<token>"}` and/or `{"huggingface": "<token>"}`: write a token file; `""` deletes it. The answer is as `GET` gives it. A token is at most 200 letters, digits and `-_.` (`400` otherwise) |
 
-A Hugging Face or Civitai token for gated models goes in `/data/PS5SD/hf-token.txt` or
-`/data/PS5SD/civitai-token.txt`; `POST /ps5sd/v1/app/tokens` writes them. A Civitai link on `civitai.red` (or
+A Hugging Face or Civitai token for gated models goes in `/data/PRISM/hf-token.txt` or
+`/data/PRISM/civitai-token.txt`; `POST /ps5sd/v1/app/tokens` writes them. A Civitai link on `civitai.red` (or
 `www.civitai.red`) is taken as the same link on `civitai.com`. A finished download into `loras` is looked up
 (see [LoRA info](#lora-info)).
 
@@ -567,17 +567,21 @@ says so, for example "Not enough space on the console: it needs 7.3 GB, 5.1 GB a
 
 | Route | |
 |---|---|
-| `GET /ps5sd/v1/app/storage` | `{"console": {"path": "/data", "free": 88116887552}, "used": {"models": ..., "loras": ..., "gallery": ..., "upscalers": ..., "presets": ...}, "usb": [{"id": "usb0", "path": "/mnt/usb0", "free": 15370747904}], "models_on": {"drive": "console", "path": "/data/PS5SD", "there": true}, "loras_on": {"drive": "console", "path": "/data/PS5SD", "there": true}, "drives": [{"id": "console", "kind": "console", "path": "/data", "free": ..., "has": ["models", "loras", "presets"]}, {"id": "usb1", "kind": "usb", "path": "/mnt/usb1", "free": ..., "has": ["loras", "presets"]}]}`, in bytes |
+| `GET /ps5sd/v1/app/storage` | `{"console": {"path": "/data", "free": 88116887552}, "used": {"models": ..., "loras": ..., "gallery": ..., "upscalers": ..., "presets": ...}, "usb": [{"id": "usb0", "path": "/mnt/usb0", "free": 15370747904}], "models_on": {"drive": "console", "path": "/data/PRISM", "there": true}, "loras_on": {"drive": "console", "path": "/data/PRISM", "there": true}, "drives": [{"id": "console", "kind": "console", "path": "/data", "free": ..., "has": ["models", "loras", "presets"]}, {"id": "usb1", "kind": "usb", "path": "/mnt/usb1", "free": ..., "has": ["loras", "presets"]}]}`, in bytes |
 | `POST /ps5sd/v1/app/storage/move` | `{"to": "ext1"}`: moves the models and the LoRAs to that drive (below). `"what": ["loras"]` moves only the LoRAs, `["models"]` only the models. `202` with the state as `GET` gives it |
 | `POST /ps5sd/v1/app/storage/copy` | `{"to": "usb1"}`: copies the models, the LoRAs and the presets to that drive, as a backup (below). `"what"` picks some of them, for example `["loras", "presets"]`. `202` with the state |
 | `POST /ps5sd/v1/app/storage/restore` | `{"from": "usb1"}`: loads a copy on that drive back (below). `"what"` picks some of it. `202` with the state |
 | `GET /ps5sd/v1/app/storage/move` | the last move, copy or load: `{"state": "idle", "mode": "move", "from": "", "to": "", "what": [], "file": "", "error": "", "warning": "", "files_total": 0, "files_done": 0, "skipped": 0, "bytes_total": 0, "bytes_done": 0, "seconds": 0}`. `GET storage/copy` and `GET storage/restore` give the same |
 | `DELETE /ps5sd/v1/app/storage/move` | stops a move, a copy or a load while it copies; `200` with the state. `DELETE storage/copy` and `DELETE storage/restore` do the same |
+| `POST /ps5sd/v1/app/storage/data-folder` | `{"folder": "PRISM"}` or `{"folder": "PS5SD"}`: the data folder the next start uses (`200 {"ok": true, "folder": ..., "next_start": true}`; the folder is made at the start). `GET storage` carries `data_folder: {"folder", "next", "classic"}` (the folder now, the one the next start uses, and whether the classic folder exists) |
 
 - `free` comes from ftpsrv (its `AVBL`): the title cannot read it itself. It is `null` when no FTP server
   answers. There is no total for the same reason.
+- The data folder is `/data/PRISM` (2.2.12 on). An install that already has `/data/PS5SD` (the classic folder)
+  keeps using it until another folder is chosen: `POST storage/data-folder` writes the choice, which applies at
+  the next start; the folders on the drives are `<drive>/PRISM` (or `<drive>/PS5SD` on a classic install).
 - `used` is what the folders hold; the sizes are kept for 30 s. `models` and `loras` are the folders where
-  the models and the LoRAs are now. `presets` is `/data/PS5SD/presets`.
+  the models and the LoRAs are now. `presets` is `/data/PRISM/presets`.
 - `usb` lists the USB drives that are plugged in (`/mnt/usb0` to `/mnt/usb7`).
 - `drives` lists every place the models and LoRAs can be: the console (`/data`), extended storage that is
   mounted (`/mnt/ext1`: the M.2 SSD; `/mnt/ext0`: a USB drive the PS5 formatted as extended storage) and
@@ -600,7 +604,7 @@ the models, so the LoRAs can be on a USB drive while the models stay where they 
 1. unloads the model (`state` `preparing`; no images can be made until the move is over),
 2. checks the space: the files to copy plus 1 GiB must be free on the drive,
 3. copies each file through ftpsrv as `<name>.part`, renames it and checks its size (`copying`),
-4. switches to the new folders and writes `/data/PS5SD/storage.txt` (the models' drive, and on a second
+4. switches to the new folders and writes `/data/PRISM/storage.txt` (the models' drive, and on a second
    line the LoRAs' drive when it is another one),
 5. deletes the old copies (`deleting`), and empty folders,
 6. loads the model again, from its new place (`done`).
@@ -634,7 +638,7 @@ the models, so the LoRAs can be on a USB drive while the models stay where they 
 #### Copying them to a drive, and loading them back
 
 `POST storage/copy` makes a backup on another drive, for example a USB stick. It copies the folders to
-`PS5SD/models`, `PS5SD/loras` and `PS5SD/presets` on `to`: the same folders a move uses. Without `what` it
+`PRISM/models`, `PRISM/loras` and `PRISM/presets` on `to`: the same folders a move uses. Without `what` it
 takes all three. Nothing changes where the files are now: the model stays loaded, and the app goes on
 using its folders.
 
@@ -647,8 +651,8 @@ using its folders.
 - A folder that is on `to` already is left out: the LoRAs on `usb1` cannot be copied to `usb1`.
 - There is no `deleting` step: after `copying` the state is `done`.
 
-`POST storage/restore` loads a copy back. It copies the files of `PS5SD/models`, `PS5SD/loras` and
-`PS5SD/presets` on `from` into the folders the app uses now; presets go to the console.
+`POST storage/restore` loads a copy back. It copies the files of `PRISM/models`, `PRISM/loras` and
+`PRISM/presets` on `from` into the folders the app uses now; presets go to the console.
 
 - It never overwrites a file: one that is there already, whatever its size, is skipped.
 - Without `what` it loads each folder `from` has a copy of, apart from the ones that are in use on `from`.
@@ -705,7 +709,7 @@ curl -T my-model.txt http://<console>:7860/ps5sd/v1/app/uploads/presets/my-model
 
 ## Tag completion
 
-The prompt fields of the web UI suggest tags while you type, from the tag files in `/data/PS5SD/tags`.
+The prompt fields of the web UI suggest tags while you type, from the tag files in `/data/PRISM/tags`.
 PS5SD brings none: put a `.csv` there in the format of
 [a1111-sd-webui-tagcomplete](https://github.com/DominikDoom/a1111-sd-webui-tagcomplete) (`name,type,count,"aliases"`,
 a tag a line; its `danbooru.csv` works as it is), or a `.txt` with a tag a line, through Upload or FTP.
@@ -720,7 +724,7 @@ The files are read on the first request and again when they change.
 ## Prompt history
 
 The web UI's **History** button at the prompt lists the last 50 prompts, each with its negative prompt and
-the model that was loaded. They are kept on the console, in `/data/PS5SD/prompts.json`, so every browser
+the model that was loaded. They are kept on the console, in `/data/PRISM/prompts.json`, so every browser
 and device sees the same list. The page adds a prompt when a run starts, and not again while it is the
 newest. A prompt with a wildcard (see below) is kept as typed, not as one run expanded it.
 
@@ -735,7 +739,7 @@ newest. A prompt with a wildcard (see below) is kept as typed, not as one run ex
 
 A collection ("prompt book") is a named list of entries. An entry is a whole prompt, with an optional negative
 prompt, or a few words. The web UI's **Collections** tab and **Save prompt** button use them, and so can any
-client. They are kept on the console, in `/data/PS5SD/promptbooks.json`, for every model and every browser.
+client. They are kept on the console, in `/data/PRISM/promptbooks.json`, for every model and every browser.
 
 - A name is 1 to 40 letters, digits, `-` and `_`. It is unique without regard to case: `People` and `people`
   are one collection, and it keeps the spelling it was made with. In a path, the name matches without regard
@@ -943,7 +947,7 @@ These differ from A1111:
 - In standby the routes that need a model answer `503` with the code `standby` (see [Standby](#standby-no-model)).
 - LoRAs go in a `lora` field, `[{"path": "<path as /sdapi/v1/loras lists it>", "multiplier": 1.0}]`,
   not as `<lora:name:1>` in the prompt: sd-server leaves such tags out. `POST /sdcpp/v1/img_gen` takes
-  the same field. A path that is not in `/data/PS5SD/loras` fails the request.
+  the same field. A path that is not in `/data/PRISM/loras` fails the request.
 
 ```sh
 curl http://<console>:7860/sdapi/v1/txt2img -d '{"prompt": "a lighthouse at dusk", "steps": 16, "cfg_scale": 1, "width": 1024, "height": 1024}'
@@ -1018,7 +1022,7 @@ first frame; Wan 2.1 has no use for it. The job runs as the images do, and a 33-
 - `mime_type`: the video's type, `video/webm` by default;
 - `fps` and `frame_count`.
 
-The video is also saved in `/data/PS5SD/outputs` as `sd_<date>_<time>_<n>.webm`, so it shows in the gallery.
+The video is also saved in `/data/PRISM/outputs` as `sd_<date>_<time>_<n>.webm`, so it shows in the gallery.
 
 **Template**: `img_gen` and `vid_gen` take `"template"` and `"negative_template"`, strings of at most 8000 bytes
 (`400` otherwise): the text the prompt was made from. The saved image keeps them in its parameters; see
@@ -1122,7 +1126,7 @@ curl http://<console>:7860/sdcpp/v1/txt_gen -H 'Content-Type: application/json' 
 ## Hires fix and upscaling
 
 Upscaler models (ESRGAN and the like: `.pth`, `.pt`, `.safetensors`, `.gguf`) live in
-`/data/PS5SD/upscalers`, directly in the folder; the title passes it to sd-server as
+`/data/PRISM/upscalers`, directly in the folder; the title passes it to sd-server as
 `--hires-upscalers-dir`.
 
 | Route | |
@@ -1155,7 +1159,7 @@ With a guide image (ControlNet) 1536x1536 is the largest that ran (6 minutes); s
 with `Lanczos`, against 30 s without it).
 
 **Fix faces (ADetailer)**: with a detector on the server (`--ad-model <converted YOLOv8>`; the app passes
-`/data/PS5SD/adetailer/face_yolov8n.safetensors` when that file is there), `POST /sdcpp/v1/img_gen` runs a
+`/data/PRISM/adetailer/face_yolov8n.safetensors` when that file is there), `POST /sdcpp/v1/img_gen` runs a
 detail pass after the image: the detector finds the faces and each one is redrawn at 512 px with the prompt.
 `"adetailer": false` skips the pass for one request. `GET /sdcpp/v1/capabilities` says
 `features.adetailer` when a detector is configured. `ad_prompt`, `ad_negative_prompt` and `extra_ad_args`
@@ -1208,7 +1212,7 @@ to the gallery through:
 
 | Route | |
 |---|---|
-| `POST /ps5sd/v1/app/gallery` | `{"image": "<base64 PNG or data URL>", "parameters": "<A1111's text>"}`: saved to `/data/PS5SD/outputs` as `sd_<date>_<time>_edit.png`, with the parameters (optional) in the PNG; `201 {"saved": "<name>"}`, `400` for anything that is not a PNG |
+| `POST /ps5sd/v1/app/gallery` | `{"image": "<base64 PNG or data URL>", "parameters": "<A1111's text>"}`: saved to `/data/PRISM/outputs` as `sd_<date>_<time>_edit.png`, with the parameters (optional) in the PNG; `201 {"saved": "<name>"}`, `400` for anything that is not a PNG |
 
 ## Edit by the prompt
 
@@ -1249,7 +1253,7 @@ layout and the rest stay.
 
 ## Gallery
 
-Every generated image is also saved as a PNG in `/data/PS5SD/outputs`, and every video in its own format
+Every generated image is also saved as a PNG in `/data/PRISM/outputs`, and every video in its own format
 (see [sd-server's own API](#sd-servers-own-api)). Since 0.9.0 each PNG carries what made it as A1111 does,
 in a tEXt chunk named `parameters`, which other tools read too. A request with `"embed_image_metadata":
 false` leaves it out of the PNG, the one saved and the one in the answer; since 0.9.13 the console keeps the
@@ -1260,7 +1264,7 @@ and `"ps5sd": {"preset": "<name>"}` in sd.cpp's JSON. Since 0.9.12 it also says 
 took, from its start to the saved image (with a batch, the whole run): `Time: 52.3 s` and
 `"ps5sd": {"seconds": 52.3}`, and a model of several files (FLUX, Z-Image, Wan) fills A1111's empty
 `Model:` with its diffusion model's name. A video's parameters and the thumbnails are in
-`/data/PS5SD/outputs/.thumbs`. Since 1.1.0 the text and the JSON are the ones stable-diffusion.cpp writes
+`/data/PRISM/outputs/.thumbs`. Since 1.1.0 the text and the JSON are the ones stable-diffusion.cpp writes
 from what the run used: A1111's sampler names (`Sampler: Euler a, Schedule type: Normal`), and the JSON's
 `schema` is `sdcpp.generation/v1` (before, `sdcpp.image.params/v1`).
 
@@ -1288,15 +1292,15 @@ The web UI's Download all is a link to the `GET` route, and its Download on a se
 `POST`s the names. With an API key, both work with the login cookie as well (the form needs no
 `X-PS5SD-Request` header, which a form cannot add); a script sends the key as for any route.
 
-The names, tags and favourite marks are kept in `/data/PS5SD/outputs/.labels.json`, not in the files, so a PNG
+The names, tags and favourite marks are kept in `/data/PRISM/outputs/.labels.json`, not in the files, so a PNG
 stays as it was made. The web UI's search finds names and tags; the gallery's `q` does not. The web UI's
 star (in the viewer and on the tiles) sets `fav`, and its filter **Favourites** shows the files that have it.
 
 ### Copies on a USB drive
 
 A recovery of the console can wipe `/data`, and the gallery with it. A copy goes to the folder `PS5SD` on a
-USB drive (`/mnt/usb0/PS5SD/` for `usb0`), under the same names. A file's parameters, when the gallery keeps
-them in `.thumbs/<name>.txt`, go to `PS5SD/.thumbs/` on the drive. A file that is there already with the
+USB drive (`/mnt/usb0/PRISM/` for `usb0`), under the same names. A file's parameters, when the gallery keeps
+them in `.thumbs/<name>.txt`, go to `PRISM/.thumbs/` on the drive. A file that is there already with the
 same size is skipped, so a second copy of the whole gallery only adds what is new. Files made with
 `"temporary"` are not copied. The drive must be formatted exFAT or FAT32. The copy runs on its own thread and
 writes through ftpsrv, as the downloader does. 43 files (79 MB) took about 6 s to a USB stick.
@@ -1330,7 +1334,7 @@ and its two neighbours in memory, decoded to at most 1920 pixels, and lets go of
 
 ## App settings
 
-Kept in `/data/PS5SD/settings.json` on the console, so they hold for every browser and survive a
+Kept in `/data/PRISM/settings.json` on the console, so they hold for every browser and survive a
 restart.
 
 | Route | |
@@ -1373,7 +1377,7 @@ Settings, under Fan.
 NVIDIA's Nemotron-Labs-Image-30B-A3B writes a 1024×1024 image as visual tokens;
 PRISM runs the model with the llama.cpp embedded in the title and decodes the tokens with its
 own L24SQ decoder. One job at a time, in a thread of its own. The model and the tokenizer
-(safetensors) live under `/data/PS5SD/models/nemotron/` and `/data/PS5SD/nemotron/`
+(safetensors) live under `/data/PRISM/models/nemotron/` and `/data/PRISM/nemotron/`
 (NVIDIA OneWay non-commercial licence; see [NEMOTRON-LABS.md](NEMOTRON-LABS.md)).
 
 | Route | |
@@ -1382,7 +1386,7 @@ own L24SQ decoder. One job at a time, in a thread of its own. The model and the 
 | `GET /ps5sd/v1/app/nemotron` | `{"busy": false, "stage": "idle", "tokens": 0, "ar_seconds": 0.0, "total_seconds": 0.0, "image": "", "error": ""}` |
 
 `stage` is `idle`, `ar` (writing tokens), `decode` (the L24SQ decoder), `done` or `error`.
-On `done`, `image` is the gallery path (`/data/PS5SD/outputs/<stamp>.png`; fetch it from the
+On `done`, `image` is the gallery path (`/data/PRISM/outputs/<stamp>.png`; fetch it from the
 gallery like any other image) and `total_seconds` covers load, AR and decode (about 160 s on
 the console with the IQ2_XXS GGUF). A progress trail, with timestamps and the llama.cpp
-messages at INFO and up, is written to `/data/PS5SD/nemotron.log`.
+messages at INFO and up, is written to `/data/PRISM/nemotron.log`.

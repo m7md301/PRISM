@@ -16,6 +16,7 @@
 // itself when nothing answers there.
 #pragma once
 
+#include "data_root.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -78,10 +79,10 @@ constexpr int kFtpsrvPort      = 2121;  // the user's ftpsrv
 constexpr int kOwnFtpsrvPort   = 2122;  // PS5SD's copy (patches/ftpsrv)
 constexpr int kElfLoaderPort   = 9021;
 constexpr const char * kOwnFtpsrvElf = "/app0/ftpsrv/ps5sd-ftpsrv.elf";
-constexpr const char * kFtpCheckFile = "/data/PS5SD/.ps5sd-ftp-check";
+inline std::string ftp_check_file() { return ps5sd::data_root() + "/.ps5sd-ftp-check"; }
 
 // Connects ftp (not connected yet) to 2121, else 2122. The first time 2121
-// answers, one byte is written to kFtpCheckFile through it; when that fails
+// answers, one byte is written to ftp_check_file() through it; when that fails
 // (an ftpsrv without a command PS5SD needs), 2121 is left alone for the rest
 // of the run. When nothing listens on 2122, the first call that needs it sends
 // kOwnFtpsrvElf to the ELF loader on 9021 and waits up to 5 s for it; that

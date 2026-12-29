@@ -912,15 +912,15 @@ void test_plan() {
     check(plan_move("ext1", {}, both_console, p, error) && p.what == std::vector<std::string>({ "models", "loras" }) &&
               p.from == "console" && p.after.models == "ext1" && p.after.loras == "ext1",
           "no what: both");
-    check(p.roots.from == std::vector<std::string>({ "/data/PS5SD/models", "/data/PS5SD/loras" }) &&
-              p.roots.to == std::vector<std::string>({ "/mnt/ext1/PS5SD/models", "/mnt/ext1/PS5SD/loras" }) &&
+    check(p.roots.from == std::vector<std::string>({ "/data/PRISM/models", "/data/PRISM/loras" }) &&
+              p.roots.to == std::vector<std::string>({ "/mnt/ext1/PRISM/models", "/mnt/ext1/PRISM/loras" }) &&
               p.roots.what == p.what && p.roots.to_drive_path == "/mnt/ext1",
           "the folders of both");
 
     check(plan_move("usb1", { "loras" }, both_console, p, error) && p.what == std::vector<std::string>({ "loras" }) &&
               p.from == "console" && p.after.models == "console" && p.after.loras == "usb1" &&
-              p.roots.from == std::vector<std::string>({ "/data/PS5SD/loras" }) &&
-              p.roots.to == std::vector<std::string>({ "/mnt/usb1/PS5SD/loras" }) && p.roots.to_drive_path == "/mnt/usb1",
+              p.roots.from == std::vector<std::string>({ "/data/PRISM/loras" }) &&
+              p.roots.to == std::vector<std::string>({ "/mnt/usb1/PRISM/loras" }) && p.roots.to_drive_path == "/mnt/usb1",
           "only the LoRAs");
     check(plan_move("ext0", { "models" }, both_console, p, error) && p.what == std::vector<std::string>({ "models" }) &&
               p.after.models == "ext0" && p.after.loras == "console",
@@ -932,8 +932,8 @@ void test_plan() {
     // apart already
     const StorageDrives apart{ "ext1", "usb1" };
     check(plan_move("console", {}, apart, p, error) && p.what == std::vector<std::string>({ "models", "loras" }) &&
-              p.from == "ext1" && p.roots.from == std::vector<std::string>({ "/mnt/ext1/PS5SD/models", "/mnt/usb1/PS5SD/loras" }) &&
-              p.roots.to == std::vector<std::string>({ "/data/PS5SD/models", "/data/PS5SD/loras" }) &&
+              p.from == "ext1" && p.roots.from == std::vector<std::string>({ "/mnt/ext1/PRISM/models", "/mnt/usb1/PRISM/loras" }) &&
+              p.roots.to == std::vector<std::string>({ "/data/PRISM/models", "/data/PRISM/loras" }) &&
               p.roots.to_drive_path == "/data" && p.after.models == "console" && p.after.loras == "console",
           "from two drives to one");
     check(plan_move("ext1", {}, apart, p, error) && p.what == std::vector<std::string>({ "loras" }) && p.from == "usb1" &&
@@ -975,7 +975,7 @@ struct Drives {
     explicit Drives(const std::string & name) {
         base = fs::temp_directory_path() / ("ps5sd-test-move-" + name);
         fs::remove_all(base);
-        fs::create_directories(base / "data" / "PS5SD");
+        fs::create_directories(base / "data" / "PRISM");
         fs::create_directories(base / "mnt" / "ext1");
         fs::create_directories(base / "mnt" / "usb1");
     }
@@ -983,7 +983,7 @@ struct Drives {
     std::string mnt() const { return (base / "mnt").string(); }
     std::string console() const { return (base / "data").string(); }
     fs::path    root(const std::string & drive) const { return drive_root(drive, mnt(), console()); }
-    std::string storage() const { return (base / "data" / "PS5SD" / "storage.txt").string(); }
+    std::string storage() const { return (base / "data" / "PRISM" / "storage.txt").string(); }
 };
 
 // Every file under dir with its bytes, by its relative path.
@@ -1130,9 +1130,9 @@ void test_plan_copy() {
               p.what == std::vector<std::string>({ "models", "loras", "presets" }) && p.from == "console" &&
               p.roots.mode == "copy",
           "no what: all three: " + error);
-    check(p.roots.from == std::vector<std::string>({ "/data/PS5SD/models", "/data/PS5SD/loras", "/data/PS5SD/presets" }) &&
-              p.roots.to == std::vector<std::string>({ "/mnt/usb1/PS5SD/models", "/mnt/usb1/PS5SD/loras",
-                                                       "/mnt/usb1/PS5SD/presets" }) &&
+    check(p.roots.from == std::vector<std::string>({ "/data/PRISM/models", "/data/PRISM/loras", "/data/PRISM/presets" }) &&
+              p.roots.to == std::vector<std::string>({ "/mnt/usb1/PRISM/models", "/mnt/usb1/PRISM/loras",
+                                                       "/mnt/usb1/PRISM/presets" }) &&
               p.roots.to_ids == std::vector<std::string>({ "usb1", "usb1", "usb1" }) && p.roots.to_drive_path == "/mnt/usb1",
           "the folders a move would use");
     check(p.after.models == "console" && p.after.loras == "console", "a copy switches nothing");
@@ -1142,10 +1142,10 @@ void test_plan_copy() {
 
     const StorageDrives apart{ "ext1", "usb1" };
     check(plan_copy("usb1", {}, apart, p, error) && p.what == std::vector<std::string>({ "models", "presets" }) &&
-              p.from == "ext1" && p.roots.from[0] == "/mnt/ext1/PS5SD/models" && p.roots.from[1] == "/data/PS5SD/presets",
+              p.from == "ext1" && p.roots.from[0] == "/mnt/ext1/PRISM/models" && p.roots.from[1] == "/data/PRISM/presets",
           "the LoRAs live on usb1: left out");
     check(plan_copy("console", {}, apart, p, error) && p.what == std::vector<std::string>({ "models", "loras" }) &&
-              p.roots.to == std::vector<std::string>({ "/data/PS5SD/models", "/data/PS5SD/loras" }) &&
+              p.roots.to == std::vector<std::string>({ "/data/PRISM/models", "/data/PRISM/loras" }) &&
               p.roots.to_drive_path == "/data",
           "to the console: the presets are there already");
 

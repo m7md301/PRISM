@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dashboard.hpp"
+#include "data_root.hpp"
 
 #include "core/save_file.hpp"
 #include "gfx/renderer.hpp"
@@ -617,7 +618,7 @@ void Dashboard::sync_components(float dt) {
             break;
         case State::error:
             empty_.title = "Something went wrong";
-            empty_.body  = "The log below and /data/PS5SD/app.log say what.";
+            empty_.body  = std::string("The log below and ") + data_root() + "/app.log say what.";
             break;
         case State::stopped:
             if (!s.tv_images) {

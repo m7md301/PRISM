@@ -13,12 +13,15 @@
 > Starlight Nebula (light) web themes, `Enhance` (and `/sdcpp/v1/txt_gen`) on the Qwen3-VL 8B
 > and Qwen3.5 9B text encoders, a KV cache for text generation, image to text (`Caption`),
 > `http(s)` URLs accepted wherever the API takes a base64 image, and ADetailer: a face
-> detector (`face_yolov8n.safetensors` in `/data/PS5SD/adetailer`) redraws every face it
+> detector (`face_yolov8n.safetensors` in `/data/PRISM/adetailer`) redraws every face it
 > finds at 512 px with the prompt; the Create tab's "Fix faces" group turns that pass off.
 > **2.2.0 adds Labs**: NVIDIA's Nemotron-Labs-Image-30B-A3B (autoregressive, 30B MoE): the
 > model writes 1024×1024 as visual tokens with llama.cpp inside the title, and PRISM's L24SQ
 > decoder draws the PNG. Text-to-image only; NVIDIA OneWay non-commercial licence —
 > [docs/NEMOTRON-LABS.md](docs/NEMOTRON-LABS.md).
+> **2.2.12**: the app's data folder is `/data/PRISM` now (models, presets, settings, the key); an
+> install that already has `/data/PS5SD` stays on it, and Settings, **Storage** switches between
+> PRISM and PS5SD (classic) for the next start. The API routes keep their `/ps5sd/...` names.
 > **2.2.11**: back to PS5_Mesa `1ba9874` with `patches/mesa` 0007 and 0010, after 2.2.10 tried
 > `25771336`: there the driver's free-memory report read 616 MB while the pool had 10.5 GiB free
 > (Ming-Image 0.2 then failed `out_of_memory` at 1024x1024; Klein 4B at 1024 still ran in 33 s).
@@ -31,7 +34,7 @@
 > ([docs/MODELS.md](docs/MODELS.md), **Ming-Image 0.2**).
 > **2.2.7**: Nemotron-Labs-Image is in the catalog (Get more): one Download button
 > fetches the IQ3_XXS_S or IQ2_XXS GGUF and the L24SQ decoder; the decoder now sits
-> in `models/nemotron/` too (the older `/data/PS5SD/nemotron/` copy still counts).
+> in `models/nemotron/` too (the older `/data/PRISM/nemotron/` copy still counts).
 > **2.2.6**: the Nemotron sampler trims the 327k vocabulary with `top_k 250` before
 > sampling (audit item 3); no measurable compute cost — the AR time stays expert-cache bound.
 > **2.2.5**: Nemotron Labs runs in the normal Create tab — the same prompt box, seed and
@@ -49,7 +52,7 @@
 > leaks ~80–100 MiB per image (the third job used to fail to init); the Labs form retries
 > an HTTP 0 blip instead of dropping a job that is still running.
 > **2.2.2**: the L24SQ decoder runs on 8 CPU threads — 50 s → 39 s (compute 35 → 24 s), the same PNG.
-> **2.2.1**: the engine is a model in the picker — the quants in `/data/PS5SD/models/nemotron/`
+> **2.2.1**: the engine is a model in the picker — the quants in `/data/PRISM/models/nemotron/`
 > are one family, "Nemotron-Labs-Image 30B-A3B" (IQ3_XXS_S by default, chips for the rest);
 > picking it unloads the diffusion model and the expert cache is 7 GiB: ~2.7 min (IQ2_XXS) or
 > ~3.6 min (IQ3_XXS_S) an image.
@@ -61,7 +64,7 @@
 stable-diffusion.cpp on the PS5 GPU — a native title running ggml-vulkan on RADV, with an
 OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 
-> **Status: 2.2.11.** The title runs the server, the web UI, the model downloader and the TV
+> **Status: 2.2.12.** The title runs the server, the web UI, the model downloader and the TV
 > dashboard on the console, with features from LoRAs to inpainting, ControlNet, video and
 > reference-image editing. The measurements are in [docs/CONSOLE.md](docs/CONSOLE.md).
 >
@@ -94,7 +97,7 @@ done signal, the TV and the API key, and **Help** explains the rest.
 
 <img src="docs/images/adetailer-portrait.png" alt="A close-up portrait of a woman, made on a PS5 with PRISM and its Fix faces pass" width="360">
 
-**Fix faces (ADetailer).** A YOLOv8 face detector (`face_yolov8n.safetensors` in `/data/PS5SD/adetailer`)
+**Fix faces (ADetailer).** A YOLOv8 face detector (`face_yolov8n.safetensors` in `/data/PRISM/adetailer`)
 runs after the image and redraws each face it finds at 512 px with the prompt.
 
 ## The TV
@@ -135,8 +138,8 @@ The title downloads models itself, from the web UI: a starter catalog (SDXL Base
 FLUX.3 Image Klein, Z-Image Turbo and a few smaller ones; one click installs the files and a preset) or any
 Hugging Face or Civitai file URL, with progress, cancel and resume. Downloads keep going while
 images are generated. A gated or private Hugging Face repository needs a token in
-`/data/PS5SD/hf-token.txt`, a Civitai model that asks for a login one in
-`/data/PS5SD/civitai-token.txt` (one line each).
+`/data/PRISM/hf-token.txt`, a Civitai model that asks for a login one in
+`/data/PRISM/civitai-token.txt` (one line each).
 
 LoRAs go the same ways (as LoRA in the upload or download form; a Civitai LoRA is recognised by
 itself) and are picked on the Create tab, several at once, each with a strength.
