@@ -443,6 +443,7 @@
     $('lb-edit').style.display = isVideo(it) ? 'none' : '';
     $('lb-guide').style.display = isVideo(it) ? 'none' : '';
     show('lb-up', !isVideo(it) && upModels.length > 0, 'inline-block');
+    show('lb-tile', !isVideo(it), 'inline-block');
     drawLbCap(it);
     drawLbFav(it);
     var dl = $('lb-dl');
@@ -556,7 +557,7 @@
       if (k === 46) { askDeleteImage(); return false; }
       if (k === 9) {
         // keep Tab inside the viewer
-        var ring = [$('lb-prev'), $('lb-dl'), $('lb-open'), $('lb-up'), $('lb-edit'), $('lb-guide'), $('lb-cap'), $('lb-label'), $('lb-fav'), $('lb-infobtn'), $('lb-del'), $('lb-close'),
+        var ring = [$('lb-prev'), $('lb-dl'), $('lb-open'), $('lb-up'), $('lb-tile'), $('lb-edit'), $('lb-guide'), $('lb-cap'), $('lb-label'), $('lb-fav'), $('lb-infobtn'), $('lb-del'), $('lb-close'),
           $('lb-next'), $('lb-cp'), $('lb-cn'), $('lb-ca'), $('lb-use')];
         var live = [];
         for (var i = 0; i < ring.length; i++) if (!ring[i].disabled && ring[i].style.display !== 'none' && ring[i].offsetParent !== null) live.push(ring[i]);

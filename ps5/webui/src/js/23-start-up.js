@@ -43,6 +43,8 @@
     loadVersion();
     loadAuth();
     buildPresets();
+    buildRatios();
+    buildBatchPresets();
     initSignal();
     loadTvOption();
     initFan();
@@ -104,6 +106,7 @@
     $('lb-edit').onclick = function () { var it = lbItem(); if (it) { closeLb(); setInit(it.url, it.name); } };
     $('lb-guide').onclick = function () { var it = lbItem(); if (it) { closeLb(); setGuide(it.url, it.name); } };
     $('lb-up').onclick = function () { var it = lbItem(); if (it) upscale(it.url, $('lb-up')); };
+    $('lb-tile').onclick = function () { var it = lbItem(); if (it) tileUpscale(it.url, it.name, $('lb-tile')); };
     $('auth-on').onclick = newKey;
     $('auth-new').onclick = newKey;
     $('auth-off').onclick = askAuthOff;

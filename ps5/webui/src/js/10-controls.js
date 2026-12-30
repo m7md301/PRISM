@@ -19,6 +19,83 @@
     return out;
   }
 
+  // Common aspect ratios as quick buttons: they keep the current pixel count and round both sides to 64.
+  var RATIOS = [[1, 1], [4, 3], [3, 4], [3, 2], [2, 3], [16, 9], [9, 16], [21, 9]];
+
+  function ratioSize(p, q) {
+    var w = parseInt($('w').value, 10), h = parseInt($('h').value, 10);
+    var area = okSize(w) && okSize(h) ? w * h : 1024 * 1024;
+    var rw = Math.sqrt(area * p / q), rh = Math.sqrt(area * q / p);
+    var k = Math.min(1, 4096 / Math.max(rw, rh));
+    rw *= k; rh *= k;
+    return { w: Math.max(64, Math.min(4096, Math.round(rw / 64) * 64)),
+             h: Math.max(64, Math.min(4096, Math.round(rh / 64) * 64)) };
+  }
+
+  function markRatio() {
+    var w = parseInt($('w').value, 10), h = parseInt($('h').value, 10);
+    if (!okSize(w) || !okSize(h)) return;
+    var best = -1, bestDiff = 99;
+    for (var i = 0; i < RATIOS.length; i++) {
+      var d = Math.abs(w / h - RATIOS[i][0] / RATIOS[i][1]);
+      if (d < bestDiff) { bestDiff = d; best = i; }
+    }
+    for (var j = 0; j < RATIOS.length; j++) {
+      var b = $('ratio-' + RATIOS[j][0] + 'x' + RATIOS[j][1]);
+      if (b) b.className = (j === best && bestDiff < 0.06) ? 'on' : '';
+    }
+  }
+
+  function buildRatios() {
+    var box = $('ratios');
+    clear(box);
+    for (var i = 0; i < RATIOS.length; i++) {
+      (function (p, q) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.id = 'ratio-' + p + 'x' + q;
+        text(b, p + ':' + q);
+        b.title = 'Keep about the same pixel count with the ' + p + ':' + q + ' aspect';
+        b.onclick = function () {
+          var s = ratioSize(p, q);
+          $('w').value = s.w; $('h').value = s.h;
+          markPreset(); persist();
+        };
+        box.appendChild(b);
+      })(RATIOS[i][0], RATIOS[i][1]);
+    }
+  }
+
+  // Quick batch counts, the same as the count next to Generate.
+  var BATCHES = [1, 2, 4, 8];
+
+  function markBatch() {
+    var n = countValue();
+    for (var i = 0; i < BATCHES.length; i++) {
+      var b = $('batch-' + BATCHES[i]);
+      if (b) b.className = n === BATCHES[i] ? 'on' : '';
+    }
+  }
+
+  function buildBatchPresets() {
+    var box = $('batch-presets');
+    clear(box);
+    for (var i = 0; i < BATCHES.length; i++) {
+      (function (n) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.id = 'batch-' + n;
+        text(b, String(n));
+        b.title = n === 1 ? 'One image per Generate' : 'One Generate makes ' + n + ' images';
+        b.onclick = function () {
+          $('count').value = Math.min(st.maxRepeat, n);
+          drawCount(); save('count', countValue());
+        };
+        box.appendChild(b);
+      })(BATCHES[i]);
+    }
+  }
+
   function buildPresets() {
     var box = $('presets');
     clear(box);
@@ -90,6 +167,8 @@
       if (b) b.className = (i >= PRESETS.length ? 'mine' : '') + (on ? ' on' : '');
     }
     if ($('psave')) $('psave').disabled = known || !okSize(w) || !okSize(h);
+    markRatio();
+    markBatch();
   }
 
   function stepper(id, delta, min, max, digits) {

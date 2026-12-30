@@ -337,6 +337,12 @@
             <div><label for="w">Width</label><input id="w" type="number" min="64" max="4096" step="64"></div>
             <div><label for="h">Height</label><input id="h" type="number" min="64" max="4096" step="64"></div>
           </div>
+          <div class="lbl">Aspect ratio</div>
+          <div class="presets" id="ratios"></div>
+          <div id="batch-row" style="display:none">
+            <div class="lbl">Batch</div>
+            <div class="presets" id="batch-presets"></div>
+          </div>
         </div>
       </div>
 
@@ -813,6 +819,8 @@
     <p>A second pass over the finished image: it is made larger (or kept at the same size with a scale of 1, which only refines the details) and sampled again. <b>Scale</b> sets the size of the second pass, <b>Steps</b> its steps (0 takes the first pass's), and <b>Denoising strength</b> how much it may change; 0.3 to 0.6 keeps the picture and adds detail. <b>Upscaler</b> makes the larger picture: Latent is quickest, an ESRGAN model keeps more detail. The second pass takes extra time, more at a larger scale, and the hint under Generate says when the size may not fit. A video and an image with a start image have no hires fix. The Quality group has the steps and CFG of the first pass.</p>
     <h2 id="help-upscale-button">Upscale button</h2>
     <p>The Upscale button under an image and in the gallery runs the upscaler picked in Settings over the image (4 times as wide and high for most). The result goes into the gallery.</p>
+    <h2 id="help-tiled">Tile upscale</h2>
+    <p><b>Tile 2&times;</b> makes the image twice as wide and high with diffusion, in overlapping tiles (768 px, 96 px overlap, denoising strength 0.25), using the prompt, negative prompt, model, LoRAs and quality settings on the Create tab. Each tile is made as a temporary image; the pieces are blended in the browser and the finished PNG goes into the gallery. It takes about one short run per tile (9 tiles for a 1024&times;1024 picture at 2&times;), so it is slower than the Upscale button, but it adds detail instead of only sharpening. Faces and small text may change; lower the denoising strength if needed, and use <b>Use all</b> on a gallery image first when it was made with another prompt or model.</p>
     <h2 id="help-faces">Fix faces</h2>
     <p>A second pass with ADetailer, after the image: a small face detector (YOLOv8, <code>face_yolov8n.safetensors</code> in <code>adetailer</code> of the data folder) finds the faces and each one is redrawn at 512 px with the prompt. It helps most with small faces in full-body or group pictures, and adds a few seconds to each image. The group is there only while the detector file is on the console.</p>
     <h2 id="help-link">Add by link</h2>
@@ -875,6 +883,7 @@
       <a id="lb-dl" href="#">Download</a>
       <a id="lb-open" href="#" target="_blank">Full size</a>
       <button type="button" id="lb-up" style="display:none">Upscale</button>
+      <button type="button" id="lb-tile" title="Upscale in tiles with the prompt and settings on the Create tab">Tile 2&times;</button>
       <button type="button" id="lb-edit" title="Use as the start image on the Create tab">Edit</button>
       <button type="button" id="lb-guide" title="Use as the guide image (ControlNet) on the Create tab">Guide</button>
       <button type="button" id="lb-cap" title="Write what this picture shows with the loaded vision model" style="display:none">Caption</button>

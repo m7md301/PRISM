@@ -13,6 +13,8 @@
   function drawCount() {
     $('count').value = countValue();
     show('count-box', !st.video && st.useJobs, 'flex');
+    show('batch-row', !st.video && st.useJobs);
+    markBatch();
     updateGo();
   }
 

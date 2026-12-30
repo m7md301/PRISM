@@ -19,6 +19,9 @@
 > model writes 1024×1024 as visual tokens with llama.cpp inside the title, and PRISM's L24SQ
 > decoder draws the PNG. Text-to-image only; NVIDIA OneWay non-commercial licence —
 > [docs/NEMOTRON-LABS.md](docs/NEMOTRON-LABS.md).
+> **2.2.13**: **Tiled upscale** (Tile 2×) redraws an image in overlapping 768 px tiles with the
+> prompt and settings on the Create tab and blends them in the page; **aspect-ratio chips**
+> (1:1, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16, 21:9) and **batch chips** (1, 2, 4, 8) in the Size group.
 > **2.2.12**: the app's data folder is `/data/PRISM` now (models, presets, settings, the key); an
 > install that already has `/data/PS5SD` stays on it, and Settings, **Storage** switches between
 > PRISM and PS5SD (classic) for the next start. The API routes keep their `/ps5sd/...` names.
@@ -64,7 +67,7 @@
 stable-diffusion.cpp on the PS5 GPU — a native title running ggml-vulkan on RADV, with an
 OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 
-> **Status: 2.2.12.** The title runs the server, the web UI, the model downloader and the TV
+> **Status: 2.2.13.** The title runs the server, the web UI, the model downloader and the TV
 > dashboard on the console, with features from LoRAs to inpainting, ControlNet, video and
 > reference-image editing. The measurements are in [docs/CONSOLE.md](docs/CONSOLE.md).
 >
@@ -99,6 +102,13 @@ done signal, the TV and the API key, and **Help** explains the rest.
 
 **Fix faces (ADetailer).** A YOLOv8 face detector (`face_yolov8n.safetensors` in `/data/PRISM/adetailer`)
 runs after the image and redraws each face it finds at 512 px with the prompt.
+
+**Tiled upscale.** **Tile 2×** under a result or in the gallery viewer makes an image twice as wide and
+high with diffusion: the upscaled picture is cut into overlapping 768 px tiles (96 px overlap), each
+tile is redrawn with a short img2img pass (strength 0.25) using the prompt, model, LoRAs and quality
+settings on the Create tab, and the tiles are blended in the page. The temporary tiles are not kept;
+the finished PNG goes to the gallery. A 512×512 picture took 1:07 on the console (4 tiles) with Z-Image
+Turbo at 4 steps. For another image's prompt and model, press Use all in the viewer first.
 
 ## The TV
 

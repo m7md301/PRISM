@@ -123,6 +123,9 @@
         var ub = chip('Upscale', 'upscale', function () { upscale(src, ub); }, 'Make it larger with the upscaler picked in Settings');
         main.push(ub);
       }
+      var tb = chip('Tile 2×', 'upscale', function () { tileUpscale(src, srcName, tb); },
+        'Upscale in tiles ×2 with the prompt and settings on the Create tab');
+      main.push(tb);
       main.push(chip('Edit', 'edit', function () { setInit(src, srcName); }, 'Use it as the start image'));
       if (st.cnModel) more.push({ label: 'Guide', fn: function () { setGuide(src, srcName); } });
     }
