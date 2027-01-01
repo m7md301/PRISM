@@ -4,6 +4,9 @@
   // (GET /sdcpp/v1/jobs/<id> every 2 s, the token count from the event stream too), puts the answer into the
   // prompt box and offers the old prompt back. The button is there only while /sdcpp/v1/capabilities says
   // that the model writes text and follows instructions (text_generation.available, llm.instruct).
+  // In Edit mode (a start image) with a text encoder that reads pictures (llm.vision, Qwen3-VL with its
+  // vision weights) the picture goes too, and the answer is an instruction to edit it: what changes and what
+  // stays as it is, not a description of a new scene. Image mode stays text only (faster).
   var ENH_SYSTEM = 'You write prompts for an image generator. Rewrite the user\'s description as one ' +
     'detailed prompt in English: the subject and what it does, the setting, the style or medium, the light, ' +
     'the colours and the composition. Keep every detail of the description, and add no writing or signs that ' +
@@ -13,7 +16,19 @@
   // sign for each picture (docs/CONSOLE.md, 2026-11-30)
   var ENH_QUOTED = ' The words in quotation marks are writing in the picture: copy them letter for letter.';
   var ENH_TOKENS = 140;
+  var ENH_EDIT_TOKENS = 110;
+  // Edit: the picture is attached, and the answer is the change, not a new scene (a plain user message: with
+  // the picture a system prompt made Qwen3-VL stop at once, as the Caption found, 09j)
+  function enhEditAsk(t) {
+    return 'You write instructions for an image editing model. The picture is attached. The user asks: "' + t +
+      '". Rewrite the request as one English instruction for editing this picture: say what to add, remove or ' +
+      'change, and where in the picture, using what the picture shows; say what must stay as it is; keep every ' +
+      'detail of the request; do not describe the picture as a new scene, and do not invent anything about it. ' +
+      'Write one paragraph of at most 60 words, without headings or labels. Answer with the instruction alone.';
+  }
   var enh = {
+    vision: false,   // the loaded text encoder reads pictures (llm.vision)
+    usedVision: false,   // the job that ran read the start image
     can: false,      // the loaded model can do it
     llm: '',         // its text encoder, for the note: "Qwen3 4B"
     maxChars: 8000,  // the route's limit for all messages together
@@ -37,6 +52,7 @@
   function enhCaps(tg) {
     var llm = tg && tg.llm;
     enh.can = !!(tg && tg.available && llm && llm.instruct);
+    enh.vision = !!(llm && llm.vision);
     // "Qwen3-VL 4B": the file's own name can be anything ("Qwen3Vl 4b Instruct")
     var arch = llm && llm.arch === 'qwen3vl' ? 'Qwen3-VL' : llm && llm.arch === 'qwen3' ? 'Qwen3' : '';
     enh.llm = arch ? arch + (llm.size ? ' ' + llm.size : '') : llm && llm.name ? String(llm.name) : '';
@@ -46,21 +62,39 @@
     drawEnh();
   }
 
+  // Edit mode, a start image and a text encoder that reads pictures: the instruction sees the image.
+  function enhEdit() {
+    return st.mode === 'edit' && !!st.init && !st.video && enh.vision;
+  }
+
+  // The start image as a small data URL: the encoder scales a picture to about 512 px anyway.
+  function enhPicture(cv) {
+    var w = cv.width, h = cv.height, k = Math.min(1, 512 / Math.max(w, h));
+    var c = canvasOf(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+    c.getContext('2d').drawImage(cv, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.9);
+  }
+
   function drawEnh() {
     var run = !!enh.job, done = !run && enh.before !== null;
     show('prompt-enhance', enh.can || run, 'inline-flex');
     $('prompt-enhance').disabled = run;
+    $('prompt-enhance').title = enhEdit()
+      ? 'The model reads the picture and writes an instruction to edit it from your words. Once more: another version'
+      : 'The model\'s text encoder writes a fuller prompt from yours. Once more: another version';
     show('enh-note', run || done, 'flex');
     show('enh-stop', run, 'inline-flex');
     show('enh-undo', done, 'inline-flex');
     $('enh-stop').disabled = enh.stop;
     if (run) {
+      var what = enh.usedVision ? 'Writing an edit instruction' : 'Writing a fuller prompt';
       text($('enh-text'), enh.stop ? 'Stopping…'
         : enh.queued ? 'Enhance waits for the job that runs…'
-        : enh.tokens > 0 && enh.total > 0 ? 'Writing a fuller prompt… ' + enh.tokens + ' of up to ' + enh.total + ' tokens'
-        : 'Writing a fuller prompt…');
+        : enh.tokens > 0 && enh.total > 0 ? what + '… ' + enh.tokens + ' of up to ' + enh.total + ' tokens'
+        : what + '…');
     } else if (done) {
-      text($('enh-text'), 'Written by the model\'s text encoder' + (enh.llm ? ' (' + enh.llm + ')' : '') + '.');
+      text($('enh-text'), (enh.usedVision ? 'Written by the model\'s text encoder from the picture'
+        : 'Written by the model\'s text encoder') + (enh.llm ? ' (' + enh.llm + ')' : '') + '.');
     }
   }
 
@@ -119,10 +153,17 @@
       toast('Enhance rewrites plain words. Take the {a|b} and __name__ placeholders out first.', 6000);
       return;
     }
+    var vis = enhEdit();
     var system = ENH_SYSTEM + (/["\u201c\u201d\u201e\u00ab\u00bb]/.test(parts.plain) ? ENH_QUOTED : '');
-    if (parts.plain.length + system.length > enh.maxChars) {
+    var ask = vis ? enhEditAsk(parts.plain) : '';
+    if (vis ? ask.length > enh.maxChars : parts.plain.length + system.length > enh.maxChars) {
       toast('The prompt is too long for Enhance.', 5000);
       return;
+    }
+    var pic = '';
+    if (vis) {
+      try { pic = enhPicture(st.init.canvas); }
+      catch (e) { toast('Could not read the start image for Enhance.', 5000); return; }
     }
     enh.job = 'post';
     enh.sent = box;
@@ -131,13 +172,14 @@
     enh.stop = false;
     enh.queued = false;
     enh.tokens = 0;
-    enh.total = Math.min(ENH_TOKENS, enh.maxTokens);
+    enh.total = Math.min(vis ? ENH_EDIT_TOKENS : ENH_TOKENS, enh.maxTokens);
+    enh.usedVision = vis;
     enh.fails = 0;
     drawEnh();
-    req('POST', '/sdcpp/v1/txt_gen', {
-      messages: [{ role: 'system', content: system }, { role: 'user', content: parts.plain }],
-      max_tokens: enh.total
-    }, function (code, data) {
+    var msg = vis
+      ? { messages: [{ role: 'user', content: ask }], max_tokens: enh.total, image: pic }
+      : { messages: [{ role: 'system', content: system }, { role: 'user', content: parts.plain }], max_tokens: enh.total };
+    req('POST', '/sdcpp/v1/txt_gen', msg, function (code, data) {
       if (code !== 202 || !data || !data.id) {
         enhEnd();
         if (code === 422) loadInfo();   // the model changed: the button follows the new one

@@ -19,6 +19,10 @@
 > model writes 1024×1024 as visual tokens with llama.cpp inside the title, and PRISM's L24SQ
 > decoder draws the PNG. Text-to-image only; NVIDIA OneWay non-commercial licence —
 > [docs/NEMOTRON-LABS.md](docs/NEMOTRON-LABS.md).
+> **2.2.14**: **Edit-aware Enhance**: in **Edit** (a start image) with a text encoder that reads pictures
+> (Qwen3-VL with its vision weights, e.g. Ideogram 4.6), **Enhance** looks at the picture and writes an
+> instruction to edit it — what changes, where, and what stays as it is — instead of describing a new
+> scene. **Image** mode stays text only, and faster.
 > **2.2.13**: **Tiled upscale** (Tile 2×) redraws an image in overlapping 768 px tiles with the
 > prompt and settings on the Create tab and blends them in the page; **aspect-ratio chips**
 > (1:1, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16, 21:9) and **batch chips** (1, 2, 4, 8) in the Size group.
@@ -67,7 +71,7 @@
 stable-diffusion.cpp on the PS5 GPU — a native title running ggml-vulkan on RADV, with an
 OpenAI/A1111-compatible image API, a browser UI and a TV dashboard.
 
-> **Status: 2.2.13.** The title runs the server, the web UI, the model downloader and the TV
+> **Status: 2.2.14.** The title runs the server, the web UI, the model downloader and the TV
 > dashboard on the console, with features from LoRAs to inpainting, ControlNet, video and
 > reference-image editing. The measurements are in [docs/CONSOLE.md](docs/CONSOLE.md).
 >

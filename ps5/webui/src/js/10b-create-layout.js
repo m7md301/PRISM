@@ -10,6 +10,7 @@
   function setMode(name) {
     st.mode = name;
     drawMode();
+    drawEnh();   // Edit with a picture: the Enhance button says it reads the picture (09i)
     summary();
   }
 

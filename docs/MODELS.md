@@ -669,6 +669,11 @@ writes it, so nothing is downloaded and nothing leaves the console. It takes abo
 on the test console). The text is a job in the queue: it waits while an image is made, and **Stop** ends it.
 **Undo** gives your prompt back, and Enhance once more writes another version of your prompt.
 
+In **Edit** (a start image) with a text encoder that reads pictures (Qwen3-VL with its vision weights: Ideogram
+4.6), Enhance looks at the picture too. It writes an instruction to edit it — what to add, remove or change,
+where in the picture, and what stays as it is — instead of describing a new scene. In **Image** mode it stays
+text only, and faster: there is no picture to read.
+
 | Model | Its text encoder | Enhance |
 |---|---|---|
 | Z-Image Turbo, FLUX.2 Klein 4B | Qwen3 4B | yes |
