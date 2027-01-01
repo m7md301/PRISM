@@ -25,7 +25,7 @@ def main():
     ap.add_argument("--size", default="512x512")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--temp", type=float, default=0.9)
-    ap.add_argument("--server", default="http://100.67.205.82:7860")
+    ap.add_argument("--server", default="http://<console-ip>:7860")
     ap.add_argument("-o", "--out", default="tokens.json")
     ap.add_argument("--extra", type=int, default=64)
     a = ap.parse_args()
