@@ -3,7 +3,9 @@
 What it takes to run stable-diffusion.cpp as a PS5 title, and why. Much of it is
 [PS5LM](https://github.com/cobanov/PS5LM)'s native app (GPL-3.0), whose recipe PS5SD follows
 and whose files it adapts; each adapted file says so in its header. Upstream is pinned as
-submodules: stable-diffusion.cpp `32d516c` (2026-11-11) and its ggml, leejet/ggml `d803c23`.
+submodules: stable-diffusion.cpp `400a530` (2026-12-27) and its ggml `1b15aef`.
+The 2027-01 port is one squashed patch, `patches/sdcpp/0001-ps5-2027-01-stack.patch`
+(it replaces the 0001-0113 series that was written against `32d516c`).
 
 Nothing here has run on a console yet. What is marked *unverified* is reasoning from PS5LM's
 measurements and the SDK's code, not a measurement of PS5SD.
