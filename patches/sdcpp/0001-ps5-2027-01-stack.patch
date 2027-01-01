@@ -4856,6 +4856,89 @@ index 88260f9..551ded1 100644
      // enumerate the set of thread siblings, num entries is num cores
      std::unordered_set<std::string> siblings;
      for (uint32_t cpu = 0; cpu < UINT32_MAX; ++cpu) {
+diff --git a/src/core/vulkan/bf16.cpp b/src/core/vulkan/bf16.cpp
+index defb5f8..b36b165 100644
+--- a/src/core/vulkan/bf16.cpp
++++ b/src/core/vulkan/bf16.cpp
+@@ -109,31 +109,59 @@ namespace sd_vulkan_bf16 {
+             create.sType            = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+             create.pApplicationInfo = &app;
+             VkInstance instance;
++            uint32_t count = 0;
++            std::vector<VkPhysicalDevice> devices;
++            bool ok = false;
++#if defined(__PROSPERO__)
++            // PS5: RADV is linked as an ICD, which exports vkGetInstanceProcAddr and not the
++            // Vulkan entry points (a loader provides those on a PC). Ask it for them.
++            auto create_instance    = reinterpret_cast<PFN_vkCreateInstance>(vkGetInstanceProcAddr(nullptr, "vkCreateInstance"));
++            if (create_instance == nullptr || create_instance(&create, nullptr, &instance) != VK_SUCCESS)
++                return result;
++            auto enumerate_devices  = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(vkGetInstanceProcAddr(instance, "vkEnumeratePhysicalDevices"));
++            auto get_props2         = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties2"));
++            auto destroy_instance   = reinterpret_cast<PFN_vkDestroyInstance>(vkGetInstanceProcAddr(instance, "vkDestroyInstance"));
++            if (enumerate_devices != nullptr && get_props2 != nullptr &&
++                enumerate_devices(instance, &count, nullptr) == VK_SUCCESS && count) {
++                devices.resize(count);
++                ok = enumerate_devices(instance, &count, devices.data()) == VK_SUCCESS;
++            }
++#else
+             if (vkCreateInstance(&create, nullptr, &instance) != VK_SUCCESS)
+                 return result;
+-            uint32_t count = 0;
+             if (vkEnumeratePhysicalDevices(instance, &count, nullptr) == VK_SUCCESS && count) {
+-                std::vector<VkPhysicalDevice> devices(count);
+-                if (vkEnumeratePhysicalDevices(instance, &count, devices.data()) == VK_SUCCESS) {
+-                    for (uint32_t i = 0; i < count; ++i) {
+-                        VkPhysicalDeviceShaderCoreProperties2AMD cores{};
+-                        cores.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_2_AMD;
+-                        VkPhysicalDevicePCIBusInfoPropertiesEXT pci{};
+-                        pci.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT;
+-                        pci.pNext = &cores;
+-                        VkPhysicalDeviceProperties2 info{};
+-                        info.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+-                        info.pNext = &pci;
+-                        vkGetPhysicalDeviceProperties2(devices[i], &info);
+-                        if (!cores.activeComputeUnitCount)
+-                            continue;
+-                        char id[16];
+-                        std::snprintf(id, sizeof(id), "%04x:%02x:%02x.%x", pci.pciDomain, pci.pciBus, pci.pciDevice, pci.pciFunction);
+-                        result.emplace(id, cores.activeComputeUnitCount);
+-                    }
++                devices.resize(count);
++                ok = vkEnumeratePhysicalDevices(instance, &count, devices.data()) == VK_SUCCESS;
++            }
++#endif
++            if (ok) {
++                for (uint32_t i = 0; i < count; ++i) {
++                    VkPhysicalDeviceShaderCoreProperties2AMD cores{};
++                    cores.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_2_AMD;
++                    VkPhysicalDevicePCIBusInfoPropertiesEXT pci{};
++                    pci.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT;
++                    pci.pNext = &cores;
++                    VkPhysicalDeviceProperties2 info{};
++                    info.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
++                    info.pNext = &pci;
++#if defined(__PROSPERO__)
++                    get_props2(devices[i], &info);
++#else
++                    vkGetPhysicalDeviceProperties2(devices[i], &info);
++#endif
++                    if (!cores.activeComputeUnitCount)
++                        continue;
++                    char id[16];
++                    std::snprintf(id, sizeof(id), "%04x:%02x:%02x.%x", pci.pciDomain, pci.pciBus, pci.pciDevice, pci.pciFunction);
++                    result.emplace(id, cores.activeComputeUnitCount);
+                 }
+             }
++#if defined(__PROSPERO__)
++            if (destroy_instance != nullptr)
++                destroy_instance(instance, nullptr);
++#else
+             vkDestroyInstance(instance, nullptr);
++#endif
+             return result;
+         }();
+         auto it = counts.find(props.device_id);
 diff --git a/src/llm_generate.cpp b/src/llm_generate.cpp
 new file mode 100644
 index 0000000..c0e32cf
