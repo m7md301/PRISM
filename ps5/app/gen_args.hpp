@@ -32,17 +32,20 @@ struct GenOptions {
     int         height = 512;                                            // -H / --height
     int         steps  = 1;                                              // --steps: SD-Turbo takes 1 to 4
     float       cfg_scale = 1.0f;                                        // --cfg-scale: SD-Turbo has no CFG
-    enum sample_method_t sample_method = EULER_A_SAMPLE_METHOD;          // --sampling-method
-    enum scheduler_t     scheduler     = SCHEDULER_COUNT;                // --scheduler; COUNT: the model's default
+    std::string sample_method = "euler_a";  // --sampling-method (sd.cpp's names, see docs/guides/c_api.md)
+    std::string scheduler;                  // --scheduler; empty: the model's default
     int64_t     seed       = 42;                                         // -s / --seed; -1 picks one at random
     bool        vae_tiling = false;                                      // --vae-tiling
     std::string flash_attn;  // --flash-attn on|off|auto[,module=...]; empty: sd.cpp's default
     std::string backend = "Vulkan";  // --backend: ggml's Vulkan registry (the console's GPU); "CPU" to compare
     int         threads = 0;         // -t / --threads; 0: sd.cpp's default (patches/sdcpp/0002 on the PS5)
 
-    // The parameter structs for new_sd_ctx and generate_image. Their strings
-    // point into this object, which must outlive them.
-    void to_params(sd_ctx_params_t & ctx, sd_img_gen_params_t & gen) const;
+    // The opaque options for sd_ctx_create() and sd_generate_image() (sd.cpp's
+    // C API: sd_ctx_opt_create / sd_img_gen_opt_create, filled with
+    // sd_opt_set_*). Empty values are left out. nullptr when a value is refused
+    // (sd_get_last_error() says why); free the objects with sd_opt_free().
+    sd_ctx_opt_t *     make_ctx_opt() const;
+    sd_img_gen_opt_t * make_gen_opt() const;
 };
 
 // Applies args (one argument per element) to options; false with a message in

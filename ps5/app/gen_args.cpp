@@ -9,6 +9,27 @@ namespace ps5sd {
 
 namespace {
 
+// sd.cpp's sample methods and schedulers (src/core/option_types.cpp in stable-diffusion.cpp;
+// the public header no longer names them, the options take the strings).
+const char * const k_sample_methods[] = {
+    "euler",        "euler_a",      "heun",         "dpm2",       "dpm++2s_a",    "dpm++2m",   "dpm++2mv2",
+    "ipndm",        "ipndm_v",      "lcm",          "ddim_trailing", "tcd",       "res_multistep", "res_2s",
+    "er_sde",       "euler_cfg_pp", "euler_a_cfg_pp", "euler_ge", "dpm++2m_sde", "dpm++2m_sde_bt", "lms", nullptr,
+};
+const char * const k_schedulers[] = {
+    "discrete", "karras", "exponential", "ays",    "gits",    "sgm_uniform", "simple", "smoothstep",
+    "kl_optimal", "lcm",  "bong_tangent", "ltx2",  "logit_normal", "flux2", "flux",  "beta", "llada_image", nullptr,
+};
+
+bool known_name(const char * const * names, const std::string & v) {
+    for (const char * const * n = names; *n != nullptr; ++n) {
+        if (v == *n) {
+            return true;
+        }
+    }
+    return false;
+}
+
 const char * or_null(const std::string & s) {
     return s.empty() ? nullptr : s.c_str();
 }
@@ -43,39 +64,58 @@ bool to_float(const std::string & s, float lo, float hi, float & out) {
 
 }  // namespace
 
-void GenOptions::to_params(sd_ctx_params_t & ctx, sd_img_gen_params_t & gen) const {
-    sd_ctx_params_init(&ctx);
-    ctx.model_path           = or_null(model);
-    ctx.diffusion_model_path = or_null(diffusion_model);
-    ctx.vae_path             = or_null(vae);
-    ctx.taesd_path           = or_null(taesd);
-    ctx.clip_l_path          = or_null(clip_l);
-    ctx.t5xxl_path           = or_null(t5xxl);
-    ctx.llm_path             = or_null(llm);
-    ctx.backend              = or_null(backend);
-    ctx.flash_attn_mode      = or_null(flash_attn);
-    // The plan is the one backend asked for: auto-fit would size the weights by
-    // the "free RAM" a title does not have in the usual sense (patches/sdcpp/0001
-    // reports direct memory, which the GPU heap is cut from too).
-    ctx.auto_fit    = false;
-    // A title cannot map large files (PS5SX2: mmap in the app sandbox fails);
-    // sd.cpp's default, kept explicit.
-    ctx.enable_mmap = false;
-    if (threads > 0) {
-        ctx.n_threads = threads;
-    }
+bool set_str(sd_opt_t * opt, const char * key, const std::string & v) {
+    return sd_opt_set_string(opt, key, v.c_str()) == SD_STATUS_OK;
+}
 
-    sd_img_gen_params_init(&gen);
-    gen.prompt                           = prompt.c_str();
-    gen.negative_prompt                  = negative_prompt.c_str();
-    gen.width                            = width;
-    gen.height                           = height;
-    gen.seed                             = seed;
-    gen.sample_params.sample_steps       = steps;
-    gen.sample_params.guidance.txt_cfg   = cfg_scale;
-    gen.sample_params.sample_method      = sample_method;
-    gen.sample_params.scheduler          = scheduler;
-    gen.vae_tiling_params.enabled        = vae_tiling;
+bool set_str_if(sd_opt_t * opt, const char * key, const std::string & v) {
+    return v.empty() || set_str(opt, key, v);
+}
+
+sd_ctx_opt_t * GenOptions::make_ctx_opt() const {
+    sd_ctx_opt_t * opt = sd_ctx_opt_create();
+    if (opt == nullptr) {
+        return nullptr;
+    }
+    const bool ok = set_str_if(opt, "model_path", model) && set_str_if(opt, "diffusion_model_path", diffusion_model) &&
+                    set_str_if(opt, "vae_path", vae) && set_str_if(opt, "taesd_path", taesd) &&
+                    set_str_if(opt, "clip_l_path", clip_l) && set_str_if(opt, "t5xxl_path", t5xxl) &&
+                    set_str_if(opt, "llm_path", llm) && set_str_if(opt, "backend", backend) &&
+                    set_str_if(opt, "flash_attn_mode", flash_attn) &&
+                    // The plan is the one backend asked for: auto-fit would size the weights by
+                    // the "free RAM" a title does not have in the usual sense (patches/sdcpp/0001
+                    // reports direct memory, which the GPU heap is cut from too).
+                    sd_opt_set_bool(opt, "auto_fit", false) == SD_STATUS_OK &&
+                    // A title cannot map large files (PS5SX2: mmap in the app sandbox fails);
+                    // sd.cpp's default, kept explicit.
+                    sd_opt_set_bool(opt, "enable_mmap", false) == SD_STATUS_OK &&
+                    (threads <= 0 || sd_opt_set_int(opt, "n_threads", threads) == SD_STATUS_OK);
+    if (!ok) {
+        sd_opt_free(opt);
+        return nullptr;
+    }
+    return opt;
+}
+
+sd_img_gen_opt_t * GenOptions::make_gen_opt() const {
+    sd_img_gen_opt_t * opt = sd_img_gen_opt_create();
+    if (opt == nullptr) {
+        return nullptr;
+    }
+    const bool ok = set_str(opt, "prompt", prompt) && set_str_if(opt, "negative_prompt", negative_prompt) &&
+                    sd_opt_set_int(opt, "width", width) == SD_STATUS_OK &&
+                    sd_opt_set_int(opt, "height", height) == SD_STATUS_OK &&
+                    sd_opt_set_int(opt, "seed", seed) == SD_STATUS_OK &&
+                    sd_opt_set_int(opt, "sample.steps", steps) == SD_STATUS_OK &&
+                    sd_opt_set_float(opt, "sample.guidance.txt_cfg", cfg_scale) == SD_STATUS_OK &&
+                    set_str(opt, "sample.method", sample_method) &&
+                    (scheduler.empty() || set_str(opt, "sample.scheduler", scheduler)) &&
+                    sd_opt_set_bool(opt, "vae_tiling.enabled", vae_tiling) == SD_STATUS_OK;
+    if (!ok) {
+        sd_opt_free(opt);
+        return nullptr;
+    }
+    return opt;
 }
 
 bool parse_gen_args(const std::vector<std::string> & args, GenOptions & o, std::string & error) {
@@ -150,17 +190,17 @@ bool parse_gen_args(const std::vector<std::string> & args, GenOptions & o, std::
                 return false;
             }
         } else if (a == "--sampling-method") {
-            o.sample_method = str_to_sample_method(v.c_str());
-            if (o.sample_method == SAMPLE_METHOD_COUNT) {
+            if (!known_name(k_sample_methods, v)) {
                 error = "--sampling-method: unknown method " + v;
                 return false;
             }
+            o.sample_method = v;
         } else if (a == "--scheduler") {
-            o.scheduler = str_to_scheduler(v.c_str());
-            if (o.scheduler == SCHEDULER_COUNT) {
+            if (v != "normal" && !known_name(k_schedulers, v)) {
                 error = "--scheduler: unknown scheduler " + v;
                 return false;
             }
+            o.scheduler = v;
         } else {
             error = "unknown option " + a;
             return false;

@@ -34,22 +34,25 @@ int main() {
 
     // The SD-Turbo defaults with only a model.
     check(parse({ "--model", "/data/PS5SD/models/sd_turbo.safetensors" }, o, error), "model only parses");
-    sd_ctx_params_t     ctx;
-    sd_img_gen_params_t gen;
-    o.to_params(ctx, gen);
-    check(std::strcmp(ctx.model_path, "/data/PS5SD/models/sd_turbo.safetensors") == 0, "model path");
-    check(ctx.vae_path == nullptr && ctx.taesd_path == nullptr, "unset paths are null");
-    check(!ctx.auto_fit && !ctx.enable_mmap, "auto-fit and mmap off");
-    check(std::strcmp(ctx.backend, "Vulkan") == 0, "Vulkan backend by default");
-    check(ctx.flash_attn_mode == nullptr, "flash attention left to sd.cpp");
-    check(ctx.n_threads > 0, "default thread count kept");
-    check(gen.width == 512 && gen.height == 512, "512x512");
-    check(gen.sample_params.sample_steps == 1, "one step");
-    check(gen.sample_params.guidance.txt_cfg == 1.0f, "cfg 1");
-    check(gen.sample_params.sample_method == EULER_A_SAMPLE_METHOD, "euler_a");
-    check(gen.sample_params.scheduler == SCHEDULER_COUNT, "model's scheduler");
-    check(gen.seed == 42, "seed 42");
-    check(!gen.vae_tiling_params.enabled, "no vae tiling");
+    check(o.model == "/data/PS5SD/models/sd_turbo.safetensors", "model path");
+    check(o.vae.empty() && o.taesd.empty(), "unset paths are empty");
+    check(o.backend == "Vulkan", "Vulkan backend by default");
+    check(o.flash_attn.empty(), "flash attention left to sd.cpp");
+    check(o.threads == 0, "default thread count kept");
+    check(o.width == 512 && o.height == 512, "512x512");
+    check(o.steps == 1, "one step");
+    check(o.cfg_scale == 1.0f, "cfg 1");
+    check(o.sample_method == "euler_a", "euler_a");
+    check(o.scheduler.empty(), "model's scheduler");
+    check(o.seed == 42, "seed 42");
+    check(!o.vae_tiling, "no vae tiling");
+    {
+        sd_ctx_opt_t *     ctx = o.make_ctx_opt();
+        sd_img_gen_opt_t * gen = o.make_gen_opt();
+        check(ctx != nullptr && gen != nullptr, "the options are made");
+        sd_opt_free(ctx);
+        sd_opt_free(gen);
+    }
 
     // Every option, one argument a line, as app-args.txt has them.
     check(parse({ "--diffusion-model", "d.gguf", "--vae", "v.safetensors", "--taesd", "t.safetensors", "--clip_l",
@@ -59,19 +62,25 @@ int main() {
                   "--backend", "CPU", "-t", "3" },
                 o, error),
           "all options parse");
-    o.to_params(ctx, gen);
-    check(ctx.model_path == nullptr && std::strcmp(ctx.diffusion_model_path, "d.gguf") == 0, "diffusion model");
-    check(std::strcmp(ctx.llm_path, "l.gguf") == 0 && std::strcmp(ctx.t5xxl_path, "t5.gguf") == 0, "encoders");
-    check(std::strcmp(gen.prompt, "a red fox in the snow") == 0, "prompt with spaces");
-    check(std::strcmp(gen.negative_prompt, "blurry") == 0, "negative prompt");
-    check(gen.width == 768 && gen.height == 512, "size");
-    check(gen.sample_params.sample_steps == 4 && gen.sample_params.guidance.txt_cfg == 2.5f, "steps and cfg");
-    check(gen.sample_params.sample_method == EULER_SAMPLE_METHOD, "euler");
-    check(gen.sample_params.scheduler == KARRAS_SCHEDULER, "karras");
-    check(gen.seed == -1, "random seed");
-    check(gen.vae_tiling_params.enabled, "vae tiling");
-    check(std::strcmp(ctx.flash_attn_mode, "on") == 0, "flash attention on");
-    check(std::strcmp(ctx.backend, "CPU") == 0 && ctx.n_threads == 3, "backend and threads");
+    check(o.model.empty() && o.diffusion_model == "d.gguf", "diffusion model");
+    check(o.llm == "l.gguf" && o.t5xxl == "t5.gguf", "encoders");
+    check(o.prompt == "a red fox in the snow", "prompt with spaces");
+    check(o.negative_prompt == "blurry", "negative prompt");
+    check(o.width == 768 && o.height == 512, "size");
+    check(o.steps == 4 && o.cfg_scale == 2.5f, "steps and cfg");
+    check(o.sample_method == "euler", "euler");
+    check(o.scheduler == "karras", "karras");
+    check(o.seed == -1, "random seed");
+    check(o.vae_tiling, "vae tiling");
+    check(o.flash_attn == "on", "flash attention on");
+    check(o.backend == "CPU" && o.threads == 3, "backend and threads");
+    {
+        sd_ctx_opt_t *     ctx = o.make_ctx_opt();
+        sd_img_gen_opt_t * gen = o.make_gen_opt();
+        check(ctx != nullptr && gen != nullptr, "the options are made with every value");
+        sd_opt_free(ctx);
+        sd_opt_free(gen);
+    }
 
     // Errors.
     check(!parse({}, o, error) && error.find("no model") != std::string::npos, "no model is an error");

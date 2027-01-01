@@ -724,6 +724,18 @@ void on_progress(int step, int steps, float seconds, void *) {
 #endif
 }
 
+// The sd.cpp C API's progress callback (sd_generation_progress_t): the sampling
+// step goes to on_progress.
+void on_generation_progress(const sd_generation_progress_t * p, void *) {
+    if (p == nullptr || p->stage == nullptr || p->stage_data == nullptr) {
+        return;
+    }
+    if (std::strcmp(p->stage, "sampling") == 0) {
+        const auto * sampling = static_cast<const sd_sampling_progress_t *>(p->stage_data);
+        on_progress((int) p->completed, (int) p->total, sampling->step_seconds, nullptr);
+    }
+}
+
 // /data/PS5SD/outputs/YYYYMMDD-HHMMSS.png, in the console's local time.
 std::string output_path() {
     const std::time_t t = std::time(nullptr);
@@ -872,67 +884,83 @@ void generate_once() {
         notify_outcome(("PRISM: " + error).c_str());
         return;
     }
-    sd_ctx_params_t     ctx_params;
-    sd_img_gen_params_t gen_params;
-    options.to_params(ctx_params, gen_params);
-    if (char * text = sd_ctx_params_to_str(&ctx_params)) {
-        std::printf("ps5sd: context\n%s", text);
-        std::free(text);
+    sd_ctx_opt_t *     ctx_opt = options.make_ctx_opt();
+    sd_img_gen_opt_t * gen_opt = options.make_gen_opt();
+    if (ctx_opt == nullptr || gen_opt == nullptr) {
+        const std::string why(sd_get_last_error());
+        std::printf("ps5sd: %s\n", why.c_str());
+        set_phase("Nothing to do", why);
+        notify_outcome(("PRISM: " + why).c_str());
+        sd_opt_free(ctx_opt);
+        sd_opt_free(gen_opt);
+        return;
     }
 
     const std::string model = options.model.empty() ? options.diffusion_model : options.model;
     set_phase("Loading the model", model);
     const auto t0 = std::chrono::steady_clock::now();
-    sd_ctx_t * ctx = new_sd_ctx(&ctx_params);
+    sd_ctx_t * ctx = nullptr;
+    const bool created = sd_ctx_create(ctx_opt, &ctx) == SD_STATUS_OK;
     const auto t1 = std::chrono::steady_clock::now();
-    if (ctx == nullptr) {
-        std::printf("ps5sd: the model did not load\n");
+    if (!created || ctx == nullptr) {
+        std::printf("ps5sd: the model did not load: %s\n", sd_get_last_error());
         set_phase("The model did not load", "See " + kLog);
         notify_outcome(("PRISM: the model did not load, see " + kLog).c_str());
         log_memory("after a failed load");
+        sd_opt_free(ctx_opt);
+        sd_opt_free(gen_opt);
         return;
     }
     std::printf("ps5sd: context ready in %.1f s\n", std::chrono::duration<double>(t1 - t0).count());
     log_memory("after loading");
-
-    if (char * text = sd_img_gen_params_to_str(&gen_params)) {
-        std::printf("ps5sd: generation\n%s", text);
-        std::free(text);
+    {
+        sd_progress_options_t progress_options{};
+        sd_ctx_set_progress_callback(ctx, on_generation_progress, nullptr, &progress_options);
     }
+
     set_phase("Generating", options.prompt);
-    // The result owns its images and their generation info (the sd.cpp of PS5SD 1.1.0 on).
-    sd_image_generation_result_t * result = nullptr;
-    const bool   ok     = generate_image(ctx, &gen_params, &result);
-    const int    count  = ok && result != nullptr ? result->count : 0;
-    const auto   t2     = std::chrono::steady_clock::now();
-    std::printf("ps5sd: generate_image %s, %d image(s) in %.1f s\n", ok ? "done" : "failed", count,
-                std::chrono::duration<double>(t2 - t1).count());
+    // The result owns its images and their generation info; free it with sd_result_free().
+    sd_result_t * result = nullptr;
+    const bool    ok     = sd_generate_image(ctx, gen_opt, &result) == SD_STATUS_OK;
+    const int     count  = ok && result != nullptr ? (int) sd_result_get_image_count(result) : 0;
+    const auto    t2     = std::chrono::steady_clock::now();
+    std::printf("ps5sd: generate_image %s, %d image(s) in %.1f s%s%s\n", ok ? "done" : "failed", count,
+                std::chrono::duration<double>(t2 - t1).count(), ok ? "" : ": ", ok ? "" : sd_get_last_error());
     log_memory("after generating");
 
-    if (count > 0 && result->items[0].image.data != nullptr) {
-        mkdir(kOutputs.c_str(), 0777);
-        const std::string path = output_path();
-        char parameters[1024];
-        std::snprintf(parameters, sizeof(parameters),
-                      "%s\nSteps: %d, CFG scale: %.1f, Seed: %lld, Size: %dx%d, Sampler: %s, Model: %s, PRISM %s",
-                      options.prompt.c_str(), options.steps, options.cfg_scale, (long long) options.seed,
-                      options.width, options.height, sd_sample_method_name(options.sample_method), model.c_str(),
-                      PS5SD_VERSION);
-        const sd_image_t & im = result->items[0].image;
-        const bool saved = stbi_write_png(path.c_str(), (int) im.width, (int) im.height, (int) im.channel, im.data, 0,
-                                          parameters) != 0;
-        std::printf("ps5sd: %s %s\n", saved ? "saved" : "could not save", path.c_str());
-        if (saved) {
-            g_status.set_result(path);
+    const sd_tensor_t * first = count > 0 ? sd_result_get_image(result, 0) : nullptr;
+    if (first != nullptr && sd_tensor_rank(first) == 3) {
+        // U8 [C, W, H]
+        const uint32_t im_c = (uint32_t) sd_tensor_dim(first, 0);
+        const uint32_t im_w = (uint32_t) sd_tensor_dim(first, 1);
+        const uint32_t im_h = (uint32_t) sd_tensor_dim(first, 2);
+        const uint8_t * im   = static_cast<const uint8_t *>(sd_tensor_data(first));
+        if (im != nullptr && im_c > 0 && im_w > 0 && im_h > 0) {
+            mkdir(kOutputs.c_str(), 0777);
+            const std::string path = output_path();
+            char parameters[1024];
+            std::snprintf(parameters, sizeof(parameters),
+                          "%s\nSteps: %d, CFG scale: %.1f, Seed: %lld, Size: %dx%d, Sampler: %s, Model: %s, PRISM %s",
+                          options.prompt.c_str(), options.steps, options.cfg_scale, (long long) options.seed,
+                          options.width, options.height, options.sample_method.c_str(), model.c_str(),
+                          PS5SD_VERSION);
+            const bool saved = stbi_write_png(path.c_str(), (int) im_w, (int) im_h, (int) im_c, im, 0,
+                                              parameters) != 0;
+            std::printf("ps5sd: %s %s\n", saved ? "saved" : "could not save", path.c_str());
+            if (saved) {
+                g_status.set_result(path);
+            }
+            set_phase(saved ? "Done" : "The image could not be saved", path);
+            notify_outcome(saved ? ("PRISM: image saved to " + kOutputs).c_str() : "PRISM: the image could not be saved");
         }
-        set_phase(saved ? "Done" : "The image could not be saved", path);
-        notify_outcome(saved ? ("PRISM: image saved to " + kOutputs).c_str() : "PRISM: the image could not be saved");
     } else {
         set_phase("Generation failed", "See " + kLog);
         notify_outcome(("PRISM: generation failed, see " + kLog).c_str());
     }
-    free_sd_image_generation_result(result);
-    free_sd_ctx(ctx);
+    sd_result_free(result);
+    sd_ctx_free(ctx);
+    sd_opt_free(ctx_opt);
+    sd_opt_free(gen_opt);
     log_memory("after freeing the model");
 }
 
@@ -3437,7 +3465,8 @@ int main(int, char **) {
         std::printf("ps5sd: env %s%s\n", line.c_str(), known ? "" : " (ignored)");
     }
     sd_set_log_callback(on_log, nullptr);
-    sd_set_progress_callback(on_progress, nullptr);
+    // The progress of a generation comes through sd_activity_progress() (the server) and
+    // the context's own callback (generate_once: see on_generation_progress).
     std::printf("ps5sd: %s\n", sd_get_system_info());
 
 #ifndef PS5SD_NO_DISPLAY
