@@ -2706,7 +2706,7 @@ index 0000000..e9808ce
 +// switches). True when it did; false leaves the route to its own handler.
 +bool app_compat_route(const char* name, const httplib::Request& req, httplib::Response& res);
 diff --git a/examples/server/main.cpp b/examples/server/main.cpp
-index 040adbe..2b09379 100644
+index 040adbe..f93a78b 100644
 --- a/examples/server/main.cpp
 +++ b/examples/server/main.cpp
 @@ -25,9 +25,19 @@
@@ -2796,7 +2796,7 @@ index 040adbe..2b09379 100644
      if (argc > 1 && std::string(argv[1]) == "--version") {
          std::cout << version_string() << "\n";
          return EXIT_SUCCESS;
-@@ -286,7 +308,10 @@ int main(int argc, const char** argv) {
+@@ -286,7 +308,17 @@ int main(int argc, const char** argv) {
      ctx_params.lora_model_dir.clear();
      SDGenerationParams default_gen_params;
  
@@ -2805,10 +2805,17 @@ index 040adbe..2b09379 100644
 +    if (parse_result >= 0) {
 +        return parse_result;
 +    }
++    if (svr_params.standby) {
++        // PS5SD: started without a model (patches/sdcpp/0078): the web UI, the gallery and the
++        // app's routes serve; sd_server_load() brings a model later.
++        ctx_params.model_path.clear();
++        ctx_params.diffusion_model_path.clear();
++        LOG_INFO("standby: no model");
++    }
      const LogCallbackRegistration log_callback(sd_log_cb, &svr_params);
  
      LOG_VERBOSE("version: %s", version_string().c_str());
-@@ -365,11 +390,15 @@ int main(int argc, const char** argv) {
+@@ -365,11 +397,15 @@ int main(int argc, const char** argv) {
      SDHttpServer svr(svr_params);
  
      std::string index_html;
@@ -2825,7 +2832,7 @@ index 040adbe..2b09379 100644
      register_index_endpoints(svr, svr_params, index_html);
      register_media_view_endpoint(svr, svr_params.media_view, models.file_access.output);
      register_openai_api_endpoints(svr, runtime);
-@@ -377,6 +406,8 @@ int main(int argc, const char** argv) {
+@@ -377,6 +413,8 @@ int main(int argc, const char** argv) {
      register_sdcpp_api_endpoints(svr, runtime);
      register_dgl_endpoints(svr, runtime);
      register_model_endpoints(svr, runtime);
@@ -2834,7 +2841,7 @@ index 040adbe..2b09379 100644
  
      const bool unix_socket      = is_unix_socket_path(svr_params.listen_ip);
      const std::string bind_host = unix_socket ? unix_socket_bind_path(svr_params.listen_ip) : svr_params.listen_ip;
-@@ -398,6 +429,11 @@ int main(int argc, const char** argv) {
+@@ -398,6 +436,11 @@ int main(int argc, const char** argv) {
      const bool socket_cleanup = unix_socket && finish_unix_socket_cleanup(bound, bind_host);
  
      int exit_code = 0;
@@ -2846,7 +2853,7 @@ index 040adbe..2b09379 100644
      if (bound) {
          if (unix_socket && !socket_cleanup) {
              LOG_WARN("cannot track %s, it will not be removed on exit", bind_host.c_str());
-@@ -412,6 +448,11 @@ int main(int argc, const char** argv) {
+@@ -412,6 +455,11 @@ int main(int argc, const char** argv) {
          LOG_ERROR("failed to listen on: %s", listen_address.c_str());
          exit_code = 1;
      }
@@ -2858,7 +2865,7 @@ index 040adbe..2b09379 100644
  
      {
          std::lock_guard<std::mutex> lock(async_job_manager.mutex);
-@@ -426,3 +467,95 @@ int main(int argc, const char** argv) {
+@@ -426,3 +474,95 @@ int main(int argc, const char** argv) {
      download_worker.join();
      return exit_code;
  }
@@ -3321,10 +3328,18 @@ index c0608de..d39fcaa 100644
          res.set_header("Cache-Control", "no-store");
          AsyncJobManager& manager = *runtime->async_job_manager;
 diff --git a/examples/server/runtime.cpp b/examples/server/runtime.cpp
-index 7823261..c55cd42 100644
+index 7823261..ffacd42 100644
 --- a/examples/server/runtime.cpp
 +++ b/examples/server/runtime.cpp
-@@ -557,3 +557,149 @@ int64_t unix_timestamp_now_ms() {
+@@ -300,6 +300,7 @@ ArgOptions SDSvrParams::get_options() {
+     options.bool_options = {
+         {"", "--color", "colors the logging tags according to level", true, &color},
+         {"", "--no-media-view", "disable media file viewing", false, &media_view},
++        {"", "--standby", "start without a model; an embedding application loads one with sd_server_load()", true, &standby},
+     };
+ 
+     auto on_help_arg = [&](int, const char**, int, bool& valid) {
+@@ -557,3 +558,149 @@ int64_t unix_timestamp_now_ms() {
                 std::chrono::system_clock::now().time_since_epoch())
          .count();
  }
@@ -3475,10 +3490,18 @@ index 7823261..c55cd42 100644
 +    return params;
 +}
 diff --git a/examples/server/runtime.h b/examples/server/runtime.h
-index b6d75a9..8e2d1a5 100644
+index b6d75a9..9396315 100644
 --- a/examples/server/runtime.h
 +++ b/examples/server/runtime.h
-@@ -89,6 +89,46 @@ struct ServerRuntime {
+@@ -43,6 +43,7 @@ struct SDSvrParams {
+     std::string api_key_file;
+     std::vector<std::string> cors_origins;
+     bool normal_exit         = false;
++    bool standby             = false;  // PS5SD: start without a model; sd_server_load() brings one
+     sd_log_level_t log_level = SD_LOG_INFO;
+     bool color               = false;
+ 
+@@ -89,6 +90,46 @@ struct ServerRuntime {
      ServerModels* models;
  };
  
@@ -3525,7 +3548,7 @@ index b6d75a9..8e2d1a5 100644
  struct ServerADetailerPass {
      std::string prompt;
      std::string negative_prompt;
-@@ -108,6 +148,8 @@ struct ImgGenJobRequest {
+@@ -108,6 +149,8 @@ struct ImgGenJobRequest {
      int preview_interval      = 1;
      bool adetailer_enabled    = true;
      std::vector<ServerADetailerPass> adetailer_passes;
@@ -3534,7 +3557,7 @@ index b6d75a9..8e2d1a5 100644
  
      SDOptPtr to_image_opt() { return gen_params.to_image_opt(); }
  };
-@@ -138,6 +180,8 @@ struct VidGenJobRequest {
+@@ -138,6 +181,8 @@ struct VidGenJobRequest {
      int output_compression    = 100;
      std::string preview_mode  = "none";
      int preview_interval      = 1;
