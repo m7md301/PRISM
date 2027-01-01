@@ -3543,6 +3543,37 @@ index b6d75a9..8e2d1a5 100644
  
      SDOptPtr to_video_opt() { return gen_params.to_video_opt(); }
  };
+diff --git a/examples/server/server_access.cpp b/examples/server/server_access.cpp
+index caa9e5c..d52adb2 100644
+--- a/examples/server/server_access.cpp
++++ b/examples/server/server_access.cpp
+@@ -244,6 +244,10 @@ SDHttpServer::SDHttpServer(const SDSvrParams& params) {
+ 
+ thread_local bool SDHttpServer::close_after_response_ = false;
+ 
++void SDHttpServer::close_after_response() {
++    close_after_response_ = true;
++}
++
+ // cpp-httplib can send Connection: close without stopping its keep-alive loop.
+ // Stop the loop after early responses so unread request bytes are discarded.
+ bool SDHttpServer::process_and_close_socket(socket_t socket) {
+diff --git a/examples/server/server_access.h b/examples/server/server_access.h
+index dde8a17..f483049 100644
+--- a/examples/server/server_access.h
++++ b/examples/server/server_access.h
+@@ -9,7 +9,10 @@ public:
+     explicit SDHttpServer(const SDSvrParams& params);
+ 
+     // For handlers that reject a request before reading its body.
+-    static void close_after_response() { close_after_response_ = true; }
++    // PS5SD: not inline: a thread_local access from another translation unit calls the
++    // variable's TLS init function (_ZTH...), which this toolchain does not emit for a
++    // constant-initialised thread_local. The definition lives next to the variable.
++    static void close_after_response();
+ 
+ private:
+     bool process_and_close_socket(socket_t socket) override;
 diff --git a/examples/server/server_activity.h b/examples/server/server_activity.h
 new file mode 100644
 index 0000000..6001fcb
