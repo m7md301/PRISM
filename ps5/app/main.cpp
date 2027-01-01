@@ -3464,7 +3464,7 @@ int main(int, char **) {
         }
         std::printf("ps5sd: env %s%s\n", line.c_str(), known ? "" : " (ignored)");
     }
-    sd_set_log_callback(on_log, nullptr);
+    sd_set_log_callback(on_log, nullptr, true);  // the callbacks queued on sd.cpp's output thread
     // The progress of a generation comes through sd_activity_progress() (the server) and
     // the context's own callback (generate_once: see on_generation_progress).
     std::printf("ps5sd: %s\n", sd_get_system_info());

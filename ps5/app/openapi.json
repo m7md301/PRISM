@@ -6046,117 +6046,6 @@
         }
       }
     },
-    "/sdcpp/v1/upscale": {
-      "post": {
-        "tags": [
-          "sd-server"
-        ],
-        "operationId": "sdcppUpscale",
-        "summary": "Upscale an image",
-        "description": "Runs an upscaler model over an image (4x for most). The result is saved to the gallery. It runs on the GPU between generations, never at the same time.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "image"
-                ],
-                "properties": {
-                  "image": {
-                    "type": "string",
-                    "description": "A base64 image."
-                  },
-                  "upscaler": {
-                    "type": "string",
-                    "description": "The name of an upscaler."
-                  },
-                  "return_image": {
-                    "type": "boolean",
-                    "default": true,
-                    "description": "`false` leaves the image out of the answer."
-                  }
-                },
-                "additionalProperties": true
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The result.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "saved": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "The gallery names it was saved under."
-                    }
-                  },
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request is not valid (code `invalid_request`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The API key is needed, or it is wrong (code `unauthorized`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "The body is over 64 MB (code `payload_too_large`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The run or the server failed (codes `generation_failed`, `load_failed`, `out_of_memory`, `cancelled`, `server_error`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "No model is loaded (code `standby`), or the title is closing (`stopping`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/ps5sd/v1/app/storage": {
       "get": {
         "tags": [
@@ -9020,6 +8909,437 @@
           },
           "400": {
             "description": "Not PRISM or PS5SD, or the file could not be written."
+          }
+        }
+      }
+    },
+    "/sdapi/v1/embeddings": {
+      "get": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdapiEmbeddings",
+        "summary": "Embeddings (A1111)",
+        "description": "A1111 clients fetch this during setup: an empty `loaded` and `skipped` (sd-server has no textual-inversion list here).",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdapi/v1/scripts": {
+      "get": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdapiScripts",
+        "summary": "Scripts (A1111)",
+        "description": "A1111 clients fetch this during setup: empty `txt2img` and `img2img` lists.",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdcpp/v1/view": {
+      "get": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppView",
+        "summary": "Serve a media file",
+        "description": "Serves an image, video or audio file over the configured listener: `root` is `input`, `assets` or `output` (the --output-dir), `path` a slash-separated relative path. Supports Range requests; `Cache-Control: no-store`.",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdcpp/v1/media-files": {
+      "get": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppMediaFiles",
+        "summary": "List media files",
+        "description": "Lists the media files under `input/` and `assets/` (up to 10,000): each entry has `root`, `path` and `kind` (image, video, audio). 403 when media view is disabled.",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdcpp/v1/media/upload": {
+      "post": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppMediaUpload",
+        "summary": "Upload media to input/",
+        "description": "Stores a raw image, video or audio file (Content-Type: application/octet-stream, at most 256 MiB) in `input/web-uploads/`; `name` names it and ends in a supported media extension. 201 new, 200 existing, 413 too large, 415 header does not match the extension.",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdcpp/v1/media/metadata": {
+      "get": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppMediaMetadataGet",
+        "summary": "Read the embedded script of a media file",
+        "description": "Inspects the file through media view (`root`, `path`): returns `{\"status\", \"source\"}` for the embedded DGL script without running it.",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppMediaMetadataPost",
+        "summary": "Read the embedded script of media bytes",
+        "description": "The same inspection for raw media bytes in the body (Content-Type: application/octet-stream, at most 256 MiB).",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdcpp/v1/dgl/scripts": {
+      "get": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppDglScripts",
+        "summary": "List DGL scripts",
+        "description": "Returns `directory` and `scripts`: the relative paths of the .dgl scripts in the DGL workspace (--dgl-dir).",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdcpp/v1/dgl/script": {
+      "get": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppDglScriptGet",
+        "summary": "Read a DGL script",
+        "description": "Returns the script `name` (a relative .dgl path) as `source`.",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppDglScriptSave",
+        "summary": "Save a DGL script",
+        "description": "Saves the UTF-8 `source` at the relative path `name`, creating folders; `previous_source` updates an existing script (a mismatch is 409).",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdcpp/v1/dgl/templates": {
+      "get": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppDglTemplates",
+        "summary": "List DGL templates",
+        "description": "Returns `templates`: the ids of the built-in templates (for example `sd/sd1-5-txt2img.dgl`).",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdcpp/v1/dgl/template": {
+      "get": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppDglTemplate",
+        "summary": "Read a DGL template",
+        "description": "Returns the built-in template `id` as `source`; an unknown id is 404.",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdcpp/v1/dgl/jobs": {
+      "post": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppDglJob",
+        "summary": "Run a DGL script as a job",
+        "description": "Queues `source` with optional named `inputs` (type string or bytes) and preview settings; returns the job id and `poll_url` with 202. It runs on the same context and queue as generation.",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdcpp/v1/dgl/models/check": {
+      "post": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppDglModelsCheck",
+        "summary": "Check a DGL script's model sources",
+        "description": "Reports each `# model-source:` declaration in `source` without network access: which files are present or missing.",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
+          }
+        }
+      }
+    },
+    "/sdcpp/v1/dgl/downloads": {
+      "post": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppDglDownloads",
+        "summary": "Download a DGL script's missing models",
+        "description": "Queues the download of the missing model files `source` declares; returns a `dgl_download` job id and `poll_url` with 202.",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Media view is disabled or access is denied."
+          },
+          "404": {
+            "description": "Not found."
           }
         }
       }
