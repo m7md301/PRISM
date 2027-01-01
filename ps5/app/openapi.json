@@ -6046,6 +6046,117 @@
         }
       }
     },
+        "/sdcpp/v1/upscale": {
+      "post": {
+        "tags": [
+          "sd-server"
+        ],
+        "operationId": "sdcppUpscale",
+        "summary": "Upscale an image",
+        "description": "Runs an upscaler model over an image (4x for most). The result is saved to the gallery. It runs on the GPU between generations, never at the same time.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "image"
+                ],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "description": "A base64 image."
+                  },
+                  "upscaler": {
+                    "type": "string",
+                    "description": "The name of an upscaler."
+                  },
+                  "return_image": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "`false` leaves the image out of the answer."
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The gallery names it was saved under."
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid (code `invalid_request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is needed, or it is wrong (code `unauthorized`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is over 64 MB (code `payload_too_large`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run or the server failed (codes `generation_failed`, `load_failed`, `out_of_memory`, `cancelled`, `server_error`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No model is loaded (code `standby`), or the title is closing (`stopping`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ps5sd/v1/app/storage": {
       "get": {
         "tags": [
