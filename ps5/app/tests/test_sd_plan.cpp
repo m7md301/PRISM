@@ -689,7 +689,7 @@ void test_args() {
     std::string error;
     CHECK(parse(args, o, error));
     CHECK(error.empty() && o.diffusion_model == in.diffusion_model && o.width == 1024 && o.steps == 4 &&
-          o.cfg_scale == 1.0f && o.sample_method == EULER_SAMPLE_METHOD && o.vae_tiling && o.flash_attn == "on");
+          o.cfg_scale == 1.0f && o.sample_method == "euler" && o.vae_tiling && o.flash_attn == "on");
 
     // Every sampler and scheduler a plan names is one sd.cpp knows.
     for (const char * name : { "sd_turbo.safetensors", "dreamshaper_lcm.safetensors", "sdxl_lightning.safetensors", "sd15.safetensors" }) {
@@ -698,9 +698,9 @@ void test_args() {
         std::string qe;
         CHECK(parse(q.to_args(), qo, qe));
         CHECK(qe.empty());
-        CHECK(qo.sample_method == str_to_sample_method(q.settings.sampler.c_str()));
+        CHECK(qo.sample_method == q.settings.sampler);
         if (!q.settings.scheduler.empty()) {
-            CHECK(qo.scheduler == str_to_scheduler(q.settings.scheduler.c_str()) && qo.scheduler != SCHEDULER_COUNT);
+            CHECK(qo.scheduler == q.settings.scheduler && !qo.scheduler.empty());
         }
         CHECK(has(q.to_args(), "--model", path_of(name)));
     }
