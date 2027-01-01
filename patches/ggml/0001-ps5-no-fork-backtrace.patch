@@ -1,9 +1,9 @@
 diff --git a/src/ggml.c b/src/ggml.c
-index da9ccada..aa927329 100644
+index 285c580..f89f43a 100644
 --- a/src/ggml.c
 +++ b/src/ggml.c
-@@ -79,9 +79,14 @@ uint64_t ggml_graph_next_uid(void) {
- #endif // defined(_MSC_VER)
+@@ -81,9 +81,14 @@ uint64_t ggml_graph_next_uid(void) {
+ #endif // defined(_MSC_VER) && !defined(__clang__)
  #endif // defined(__AVX512BF16__)
  
 -#if defined(__linux__) || \
