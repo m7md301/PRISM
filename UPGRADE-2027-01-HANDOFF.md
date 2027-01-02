@@ -664,6 +664,18 @@ runs of the same ref, so do not push while a title build is in flight unless nee
   vae_tiling, control_image, adetailer), text_generation available.
 - Still untested: video generation + video metadata (needs wan22-ti2v-5b switch, heavy),
   standby (low value). Loop automation stopped here; main session asked the user about video.
+### STATE 2027-01-02 13:50 — VIDEO verified: Wan 2.2 TI2V 5B vid_gen OK + video metadata OK
+
+- Switched app model wan22-ti2v-5b (loaded ~4s), caps modes ['vid_gen'], output formats webm/webp/avi.
+- vid_gen from init_image (apple 512 png), width 512 height 288, video_frames 9, fps 16, seed 7, output webm:
+  completed 55.9s wall (DGL 53.82s), saved sd_20270102_141432_018.webm 590361B (ffprobe: vp8 512x288 16fps).
+  NOTE: top-level "steps":6 was ignored; vid_gen takes sample_params.sample_steps (nested, per api.md) -> ran
+  20 steps (default). Request also honours width/height/video_frames/fps at top level.
+- gallery/info of the webm: type video/webm; parameters "CFG scale: 5.0, Eta: 0.0, Seed: 7, Steps: 20, Sampler:
+  Euler, Size: 512x288, Frames: 9, FPS: 16, Model: Wan2.2-TI2V-5B-Q8_0.gguf..." + sdcpp {"kind":"video",
+  "frames":9,"fps":16,...,"sample_params":{...}} -> VIDEO METADATA FIXED & VERIFIED.
+- Switched back to sakura-turbo-uncensored-kit; caps modes ['img_gen'].
+- Remaining untested: standby only.
 ### STATE 2027-01-02 13:45 — DONE: v3.0.0 (fc92be8 stack) verified on console; CI 53283106139 title+host SUCCESS
 
 - Final build: stack patch fc92be8 (sdcpp ba8530a), CI run 53283106139 fully green (title + host tests).
