@@ -3325,7 +3325,7 @@ index 0000000..e9808ce
 +// switches). True when it did; false leaves the route to its own handler.
 +bool app_compat_route(const char* name, const httplib::Request& req, httplib::Response& res);
 diff --git a/examples/server/main.cpp b/examples/server/main.cpp
-index 040adbe..a2f5b44 100644
+index 040adbe..576d2a4 100644
 --- a/examples/server/main.cpp
 +++ b/examples/server/main.cpp
 @@ -1,4 +1,5 @@
@@ -3486,7 +3486,7 @@ index 040adbe..a2f5b44 100644
 +        // PS5SD: the ADetailer detector (--ad-model) is a model file the pass reads (DGL
 +        // load_detector); allow it like the model files configure_server_file_access() allowed.
 +        if (!default_gen_params.ad_model_path.empty())
-+            models.file_access.configured_files.insert(model_path_key(model_weakly_canonical(model_absolute(fs::u8path(default_gen_params.ad_model_path)))));
++            models.file_access.configured_files.insert(model_path_key(model_weakly_canonical(model_absolute(std::filesystem::u8path(default_gen_params.ad_model_path)))));
      } catch (const std::exception& error) {
          LOG_ERROR("Context setup failed: %s", error.what());
          return 1;
@@ -3641,7 +3641,7 @@ index 040adbe..a2f5b44 100644
 +        // startup for a model given on the command line) or the engine denies reading them.
 +        add_startup_model_sources(runtime->models->file_access, ctx_params);
 +        if (!gen_params.ad_model_path.empty())
-+            runtime->models->file_access.configured_files.insert(model_path_key(model_weakly_canonical(model_absolute(fs::u8path(gen_params.ad_model_path)))));
++            runtime->models->file_access.configured_files.insert(model_path_key(model_weakly_canonical(model_absolute(std::filesystem::u8path(gen_params.ad_model_path)))));
 +        LOG_INFO("ps5sd: sd_server_load: model files allowed (%zu)", runtime->models->file_access.configured_files.size());
 +        // an image model on the image path, a video model on the video path
 +        auto try_mode = [&](SDMode mode) {
@@ -6202,7 +6202,7 @@ index 7c11b21..5fd6d72 100644
              request.values["hires_custom_sigmas"] = std::vector<float>(hires.custom_sigmas, hires.custom_sigmas + hires.custom_sigmas_count);
          if (model) {
 diff --git a/src/api/generation_metadata.cpp b/src/api/generation_metadata.cpp
-index a183846..0581ac3 100644
+index a183846..e65fb0d 100644
 --- a/src/api/generation_metadata.cpp
 +++ b/src/api/generation_metadata.cpp
 @@ -146,11 +146,8 @@ namespace sd::api {
@@ -6218,7 +6218,7 @@ index a183846..0581ac3 100644
                  if (bindings.count(key)) {
                      auto value = constant(bindings.at(key), bindings);
                      if (!value.is_null())
-@@ -177,16 +174,33 @@ namespace sd::api {
+@@ -177,16 +174,38 @@ namespace sd::api {
              select(calls["load_unet"], "path", 0, "model_path");
              select(calls["load_vae"], "path", 0, "vae_path");
              select(calls["cfg"], "scale", 2, "cfg_scale");
@@ -6250,18 +6250,23 @@ index a183846..0581ac3 100644
 +            // generation info had a "hires" object that the web UI and gallery read).
 +            if (bindings.count("hires_target_width") && bindings.count("hires_target_height")) {
 +                JSON hires = {{"enabled", true}};
-+                for (const auto& [source, name] : {std::pair{"hires_target_width", "target_width"}, {"hires_target_height", "target_height"}, {"hires_steps", "steps"}, {"hires_denoising_strength", "denoising_strength"}, {"hires_upscaler", "upscaler"}}) {
++                const auto add = [&](const char* source, const char* name) {
 +                    if (!bindings.count(source))
-+                        continue;
++                        return;
 +                    auto value = constant(bindings.at(source), bindings);
 +                    if (!value.is_null())
 +                        hires[name] = std::move(value);
-+                }
++                };
++                add("hires_target_width", "target_width");
++                add("hires_target_height", "target_height");
++                add("hires_steps", "steps");
++                add("hires_denoising_strength", "denoising_strength");
++                add("hires_upscaler", "upscaler");
 +                info["hires"] = std::move(hires);
              }
              LoRAMetadata loras;
              if (calls.count("apply_lora") || calls.count("apply_loras"))
-@@ -226,9 +240,24 @@ namespace sd::api {
+@@ -226,9 +245,24 @@ namespace sd::api {
                  }
              if (info.contains("width") && info.contains("height"))
                  field("Size", info.at("width").dump() + "x" + info.at("height").dump());
@@ -6323,7 +6328,7 @@ index cd5cff7..28c69cc 100644
          if (sd_version_is_sensenova_u1(definition.version)) {
              const auto input = sd::parse_prompt_input(values.at("negative_prompt").get<std::string>(), true);
 diff --git a/src/api/options.cpp b/src/api/options.cpp
-index 15481c6..74c16b7 100644
+index 15481c6..60612df 100644
 --- a/src/api/options.cpp
 +++ b/src/api/options.cpp
 @@ -371,6 +371,7 @@ static void add_generation_specs(std::vector<ParamSpec>& specs) {
@@ -6343,11 +6348,11 @@ index 15481c6..74c16b7 100644
 +    ad.string("adetailer.model_path", &sd::ADetailerConfig::model_path);
 +    ad.string("adetailer.prompt", &sd::ADetailerConfig::prompt);
 +    ad.string("adetailer.negative_prompt", &sd::ADetailerConfig::negative_prompt);
-+    ad.integer("adetailer.width", &sd::ADetailerConfig::width, 64, 16384);
-+    ad.integer("adetailer.height", &sd::ADetailerConfig::height, 64, 16384);
++    ad.integer("adetailer.width", &sd::ADetailerConfig::width, 16, 16384);
++    ad.integer("adetailer.height", &sd::ADetailerConfig::height, 16, 16384);
 +    ad.number("adetailer.strength", &sd::ADetailerConfig::strength, 0.0001, 1);
 +    ad.integer("adetailer.steps", &sd::ADetailerConfig::steps, 0, 10000);
-+    ad.number("adetailer.cfg_scale", &sd::ADetailerConfig::cfg_scale, 0, 100000);
++    ad.number("adetailer.cfg_scale", &sd::ADetailerConfig::cfg_scale, -1, 100000);
 +    ad.integer("adetailer.padding", &sd::ADetailerConfig::padding, 0, 16384);
 +    ad.integer("adetailer.mask_blur", &sd::ADetailerConfig::mask_blur, 0, 1024);
 +    ad.number("adetailer.confidence", &sd::ADetailerConfig::confidence, 0, 1);
