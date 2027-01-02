@@ -3122,7 +3122,7 @@ index 0000000..e9808ce
 +// switches). True when it did; false leaves the route to its own handler.
 +bool app_compat_route(const char* name, const httplib::Request& req, httplib::Response& res);
 diff --git a/examples/server/main.cpp b/examples/server/main.cpp
-index 040adbe..cd7167f 100644
+index 040adbe..62f8222 100644
 --- a/examples/server/main.cpp
 +++ b/examples/server/main.cpp
 @@ -25,9 +25,19 @@
@@ -3223,16 +3223,51 @@ index 040adbe..cd7167f 100644
 +    }
 +    if (svr_params.standby) {
 +        // PS5SD: started without a model (patches/sdcpp/0078): the web UI, the gallery and the
-+        // app's routes serve; sd_server_load() brings a model later.
-+        ctx_params.model_path.clear();
-+        ctx_params.diffusion_model_path.clear();
++        // app's routes serve; sd_server_load() brings a model later. The app passes the model's
++        // args here too (it gives them to sd_server_load next), so every model path goes.
++        clear_model_paths(ctx_params);
 +        LOG_INFO("standby: no model");
 +    }
      const LogCallbackRegistration log_callback(sd_log_cb, &svr_params);
  
      LOG_VERBOSE("version: %s", version_string().c_str());
-@@ -365,11 +397,15 @@ int main(int argc, const char** argv) {
+@@ -301,18 +333,25 @@ int main(int argc, const char** argv) {
+     ctx_params.rpc_servers.reset();
+ 
+     SDOptPtr sd_ctx_params = ctx_params.to_context_opt();
++    if (!sd_ctx_params) {
++        LOG_ERROR("context options failed: %s", sd_get_last_error());
++        return 1;
++    }
++    LOG_INFO("ps5sd: server: context options made");
+     ServerModels models;
+     models.context.reset(create_sd_context(sd_ctx_params));
+     if (!models.context) {
+         LOG_ERROR("sd_ctx_create failed: %s", sd_get_last_error());
+         return 1;
+     }
++    LOG_INFO("ps5sd: server: context created");
+     try {
+         configure_server_file_access(models, svr_params, ctx_params);
+     } catch (const std::exception& error) {
+         LOG_ERROR("Context setup failed: %s", error.what());
+         return 1;
+     }
++    LOG_INFO("ps5sd: server: file access configured");
+ 
+     std::mutex sd_ctx_mutex;
+ 
+@@ -358,18 +397,24 @@ int main(int argc, const char** argv) {
+         LOG_ERROR("model catalog initialization failed: %s", e.what());
+         return 1;
+     }
++    LOG_INFO("ps5sd: server: models initialized");
+ 
+     std::thread async_worker(async_job_worker, std::ref(runtime));
+     std::thread download_worker(download_job_worker, std::ref(runtime));
+ 
      SDHttpServer svr(svr_params);
++    LOG_INFO("ps5sd: server: http server object");
  
      std::string index_html;
 -#ifdef HAVE_INDEX_HTML
@@ -3248,17 +3283,24 @@ index 040adbe..cd7167f 100644
      register_index_endpoints(svr, svr_params, index_html);
      register_media_view_endpoint(svr, svr_params.media_view, models.file_access.output);
      register_openai_api_endpoints(svr, runtime);
-@@ -377,6 +413,8 @@ int main(int argc, const char** argv) {
+@@ -377,6 +422,9 @@ int main(int argc, const char** argv) {
      register_sdcpp_api_endpoints(svr, runtime);
      register_dgl_endpoints(svr, runtime);
      register_model_endpoints(svr, runtime);
 +    register_ps5sd_endpoints(svr, runtime);
 +    register_event_endpoints(svr, runtime);
++    LOG_INFO("ps5sd: server: routes registered");
  
      const bool unix_socket      = is_unix_socket_path(svr_params.listen_ip);
      const std::string bind_host = unix_socket ? unix_socket_bind_path(svr_params.listen_ip) : svr_params.listen_ip;
-@@ -398,6 +436,11 @@ int main(int argc, const char** argv) {
+@@ -394,10 +442,17 @@ int main(int argc, const char** argv) {
+     if (unix_socket) {
+         begin_unix_socket_cleanup();
+     }
++    LOG_INFO("ps5sd: server: binding %s", listen_address.c_str());
+     const bool bound          = svr.bind_to_port(bind_host, bind_port);
      const bool socket_cleanup = unix_socket && finish_unix_socket_cleanup(bound, bind_host);
++    LOG_INFO("ps5sd: server: bound=%d", bound ? 1 : 0);
  
      int exit_code = 0;
 +    {
@@ -3269,7 +3311,7 @@ index 040adbe..cd7167f 100644
      if (bound) {
          if (unix_socket && !socket_cleanup) {
              LOG_WARN("cannot track %s, it will not be removed on exit", bind_host.c_str());
-@@ -412,6 +455,11 @@ int main(int argc, const char** argv) {
+@@ -412,6 +467,11 @@ int main(int argc, const char** argv) {
          LOG_ERROR("failed to listen on: %s", listen_address.c_str());
          exit_code = 1;
      }
@@ -3281,7 +3323,7 @@ index 040adbe..cd7167f 100644
  
      {
          std::lock_guard<std::mutex> lock(async_job_manager.mutex);
-@@ -426,3 +474,106 @@ int main(int argc, const char** argv) {
+@@ -426,3 +486,115 @@ int main(int argc, const char** argv) {
      download_worker.join();
      return exit_code;
  }
@@ -3316,6 +3358,7 @@ index 040adbe..cd7167f 100644
 +        LOG_ERROR("sd_server_load: the server is not running");
 +        return 1;
 +    }
++    LOG_INFO("ps5sd: sd_server_load: start (argc %d, standby %d)", argc, standby ? 1 : 0);
 +    if (standby) {
 +        // PS5SD: the app's model switch to none: the model the server holds is
 +        // unloaded (the routes answer 503 standby) and the engine's resident
@@ -3338,8 +3381,10 @@ index 040adbe..cd7167f 100644
 +    SDSvrParams server_options;         // the running server's options stay as they are
 +    const int parse_result = parse_args(argc, argv, server_options, ctx_params, gen_params);
 +    if (parse_result >= 0) {
++        LOG_ERROR("sd_server_load: the arguments were not accepted (%d)", parse_result);
 +        return 1;
 +    }
++    LOG_INFO("ps5sd: sd_server_load: args parsed");
 +    if (!ctx_params.resolve(IMG_GEN)) {
 +        LOG_ERROR("sd_server_load: invalid model context parameters");
 +        return 1;
@@ -3348,6 +3393,7 @@ index 040adbe..cd7167f 100644
 +    bool ok = false;
 +    {
 +        std::lock_guard<std::mutex> lock(*runtime->sd_ctx_mutex);
++        LOG_INFO("ps5sd: sd_server_load: ctx locked");
 +        // an image model on the image path, a video model on the video path
 +        auto try_mode = [&](SDMode mode) {
 +            ServerModelSelection selection{ctx_params, gen_params, json(), json::object(), nullptr};
@@ -3356,7 +3402,11 @@ index 040adbe..cd7167f 100644
 +                error_message = sd_get_last_error();
 +                return false;
 +            }
-+            return set_current_model(*runtime, std::move(selection), mode, error_message);
++            LOG_INFO("ps5sd: sd_server_load: set_current_model mode=%d", static_cast<int>(mode));
++            const bool result = set_current_model(*runtime, std::move(selection), mode, error_message);
++            LOG_INFO("ps5sd: sd_server_load: set_current_model mode=%d -> %d %s", static_cast<int>(mode), result ? 1 : 0,
++                     error_message.c_str());
++            return result;
 +        };
 +        ok = try_mode(IMG_GEN);
 +        if (!ok) {
@@ -3364,6 +3414,7 @@ index 040adbe..cd7167f 100644
 +            ok = try_mode(VID_GEN);
 +        }
 +    }
++    LOG_INFO("ps5sd: sd_server_load: done ok=%d %s", ok ? 1 : 0, error_message.c_str());
 +    if (!ok) {
 +        LOG_ERROR("sd_server_load: %s", error_message.c_str());
 +        return 1;
@@ -3389,7 +3440,7 @@ index 040adbe..cd7167f 100644
 +}
 +#endif
 diff --git a/examples/server/model_catalog.cpp b/examples/server/model_catalog.cpp
-index 68b398a..a046f89 100644
+index 68b398a..152d80b 100644
 --- a/examples/server/model_catalog.cpp
 +++ b/examples/server/model_catalog.cpp
 @@ -1,6 +1,11 @@
@@ -3404,6 +3455,15 @@ index 68b398a..a046f89 100644
  #include <cctype>
  #include <cmath>
  #include <fstream>
+@@ -60,7 +65,7 @@ static bool matches_model_category(const ModelSlot& slot, const std::string& cat
+     return std::find(slot.categories.begin(), slot.categories.end(), category) != slot.categories.end();
+ }
+ 
+-static void clear_model_paths(SDContextParams& params) {
++void clear_model_paths(SDContextParams& params) {
+     for (const auto& slot : k_model_slots) {
+         (params.*slot.field).clear();
+     }
 @@ -92,12 +97,70 @@ bool model_path_inside(const fs::path& root, const fs::path& path) {
      return child != path.end();
  }
@@ -3574,10 +3634,10 @@ index 68b398a..a046f89 100644
 +    ++models.revision;
 +}
 diff --git a/examples/server/model_catalog.h b/examples/server/model_catalog.h
-index fa16947..986520f 100644
+index fa16947..6e3163c 100644
 --- a/examples/server/model_catalog.h
 +++ b/examples/server/model_catalog.h
-@@ -27,6 +27,15 @@ struct ModelFile {
+@@ -27,6 +27,17 @@ struct ModelFile {
  std::string model_path_key(const std::filesystem::path& path);
  bool model_path_inside(const std::filesystem::path& root, const std::filesystem::path& path);
  ModelRoot make_model_root(const std::filesystem::path& path, bool primary);
@@ -3590,10 +3650,12 @@ index fa16947..986520f 100644
 +std::filesystem::path model_current_path();
 +// PS5SD: fs::absolute() that does not call fs::current_path() (throws on the console).
 +std::filesystem::path model_absolute(const std::filesystem::path& path);
++// PS5SD: clears every model file path in the context (the slots above).
++void clear_model_paths(SDContextParams& params);
  std::vector<ModelRoot> get_model_roots(const SDSvrParams& params);
  std::vector<std::filesystem::path> model_category_directories(const ModelRoot& root, const std::string& category);
  
-@@ -72,6 +81,9 @@ json model_generation_features(const ServerRuntime& runtime);
+@@ -72,6 +83,9 @@ json model_generation_features(const ServerRuntime& runtime);
  ServerModelSelection resolve_model_selection(ServerRuntime& runtime, const json& body, SDMode mode);
  // The caller holds the generation mutex across the switch and generation.
  bool set_current_model(ServerRuntime& runtime, ServerModelSelection&& selection, SDMode mode, std::string& error_message);
