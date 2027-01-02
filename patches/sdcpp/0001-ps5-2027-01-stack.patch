@@ -3138,7 +3138,7 @@ index 0000000..e9808ce
 +// switches). True when it did; false leaves the route to its own handler.
 +bool app_compat_route(const char* name, const httplib::Request& req, httplib::Response& res);
 diff --git a/examples/server/main.cpp b/examples/server/main.cpp
-index 040adbe..bbe383b 100644
+index 040adbe..739441d 100644
 --- a/examples/server/main.cpp
 +++ b/examples/server/main.cpp
 @@ -1,4 +1,5 @@
@@ -3371,7 +3371,7 @@ index 040adbe..bbe383b 100644
  
      {
          std::lock_guard<std::mutex> lock(async_job_manager.mutex);
-@@ -426,3 +510,118 @@ int main(int argc, const char** argv) {
+@@ -426,3 +510,123 @@ int main(int argc, const char** argv) {
      download_worker.join();
      return exit_code;
  }
@@ -3445,6 +3445,11 @@ index 040adbe..bbe383b 100644
 +    {
 +        std::lock_guard<std::mutex> lock(*runtime->sd_ctx_mutex);
 +        LOG_INFO("ps5sd: sd_server_load: ctx locked");
++        // PS5SD: the server started in standby, so the file-access policy was built with no
++        // model: add this load's model files to it (as configure_server_file_access() does at
++        // startup for a model given on the command line) or the engine denies reading them.
++        add_startup_model_sources(runtime->models->file_access, ctx_params);
++        LOG_INFO("ps5sd: sd_server_load: model files allowed (%zu)", runtime->models->file_access.configured_files.size());
 +        // an image model on the image path, a video model on the video path
 +        auto try_mode = [&](SDMode mode) {
 +            ServerModelSelection selection{ctx_params, gen_params, json(), json::object(), nullptr};
