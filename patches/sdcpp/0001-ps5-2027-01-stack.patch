@@ -6329,10 +6329,10 @@ index cf4b438..4c4c6a2 100644
                  throw std::runtime_error("cannot inspect textual inversion '" + part.content + "'");
 diff --git a/src/llm_generate.cpp b/src/llm_generate.cpp
 new file mode 100644
-index 0000000..05596bf
+index 0000000..d5c2fd5
 --- /dev/null
 +++ b/src/llm_generate.cpp
-@@ -0,0 +1,1021 @@
+@@ -0,0 +1,1034 @@
 +// PS5SD: text generation with the text encoder of the loaded model.
 +//
 +// The text encoders of Z-Image, FLUX.2 Klein 4B, FLUX.3 Klein, Anima and others
@@ -7264,6 +7264,19 @@ index 0000000..05596bf
 +                    api::GenerationRun guard(*engine);
 +                    const ModelDefinition& definition = engine->model.definition(*engine);
 +                    Conditioner* cond                 = text_encoder_in_run(*engine, guard, definition);
++                    // The token loop runs the encoder's runners itself (auto_runner_end = false in
++                    // LLMRunner::compute_logits_cached, as the conditioning ops do inside a
++                    // Model::ExecutionScope), so end them when the request is done: a runner left
++                    // started keeps the residency busy and model files cannot change afterwards
++                    // (the next image load then fails: cannot update model sources during execution).
++                    struct RunnerEndOnExit {
++                        Conditioner* cond = nullptr;
++                        ~RunnerEndOnExit() {
++                            if (cond != nullptr) {
++                                cond->runner_end();
++                            }
++                        }
++                    } runner_end{cond};
 +                    sd_llm_info_t info;
 +                    Target target;
 +                    if (resolve(*engine, definition, cond, &info, &target) != SD_LLM_OK) {
