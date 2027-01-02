@@ -664,6 +664,28 @@ runs of the same ref, so do not push while a title build is in flight unless nee
   vae_tiling, control_image, adetailer), text_generation available.
 - Still untested: video generation + video metadata (needs wan22-ti2v-5b switch, heavy),
   standby (low value). Loop automation stopped here; main session asked the user about video.
+### STATE 2027-01-02 14:05 — Enhance tested OK (text + vision) and a model-switch bug found+fixed (stale DGL text encoder; CI 53287721325)
+
+- Restarted PRISM (13:55 quit->launch): capabilities text_generation available=true llm {arch qwen3vl, size 8.2B,
+  vision true}; after my wan22->sakura switch it had been false with reason "Qwen Image 2.1 encodes its prompts
+  with CLIP or T5..." (see below).
+- Enhance tests (same requests as webui 09i-enhance.js):
+  * Image mode (text only; ENH_SYSTEM + 'a lighthouse at dusk', max_tokens 140): #1 106 tok in 8.54s (111 prompt
+    tok); #2 94 tok in 4.07s -> KV/prefix cache faster. Output = detailed English prompt (good).
+  * Edit mode (vision; enhEditAsk('make the apple blue') + image, max_tokens 110): 378 prompt tokens (image
+    included) -> 31-39 tok in ~2.0s; text references the picture correctly ("highlights and shadows on the
+    apple's surface, change its red color to blue, keeping the wooden background, stem...").
+    NOTE: the answers start with a leading fragment (" highlights and shadows...") - the uncensored Qwen3-VL
+    write style/other; the webui enhClean strips/keeps as is. Same for Caption earlier ("7. A single red apple...").
+- BUG found: after a model switch (wan22-ti2v-5b -> sakura-turbo-uncensored-kit) text_generation.available was
+  FALSE (reason "Qwen Image 2.1 encodes its prompts with CLIP or T5"): engine.execution.resources still held the
+  was-encoded wan T5 TextEncoder; llm_generate.cpp loaded_text_encoder() picks the first TextEncoder resource.
+  Restart fixes it => Enhance works only until the first switch. FIX sdcpp 6da0052 (src/api/api.cpp
+  set_model_options): call sd_dgl_ctx_unload_models(&engine.execution) after validation, before GenerationRun
+  marks the DGL context generating; old components are dropped on every model change (also frees their memory).
+  Main patch 8adfc93; CI run 53287721325 (title job 165024896912, watcher sharp-seaslug).
+- Next: title green -> download -> deploy (/tmp/deploy_ad4.py adapted) -> test: switch sakura->z-image->sakura
+  => capabilities text_generation still true, Enhance text + vision still OK; img_gen OK after switch.
 ### STATE 2027-01-02 13:50 — VIDEO verified: Wan 2.2 TI2V 5B vid_gen OK + video metadata OK
 
 - Switched app model wan22-ti2v-5b (loaded ~4s), caps modes ['vid_gen'], output formats webm/webp/avi.
