@@ -649,6 +649,23 @@ runs of the same ref, so do not push while a title build is in flight unless nee
   false), video metadata/infotext (sd_get_generation_metadata returns {} for video; video saves
   DGL source as parameters), hires metadata fields absent from the synthesized legacy JSON.
 
+### STATE 2027-01-02 13:14 — ADetailer now reaches the refine pass; RGBA VAE shape mismatch fixed (CI 53283106139); hires metadata OK
+
+- Deployed 6c14bec build (dup-binding fix) 13:11. capabilities adetailer=true.
+- Tests (run with ad_model active):
+  * adetailer=false img 512/8: completed 18.58s OK.
+  * hires test (256, scale 1.5, steps 4, denoise 0.5): OK 11.8s; gallery/info parameters now include
+    "Hires resize: 384x384, Hires steps: 4, Denoising strength: 0.5, Hires upscaler: latent" and SDCPP JSON
+    has hires {denoising_strength 0.5, enabled true, steps 4, target 384x384, upscaler latent} + sample_params
+    (sample_steps 8, euler, flux) -> metadata parity FIXED.
+  * adetailer=on face image (512, 8 steps): ran 31.2s then DGL error:
+    "line 153, col 23: line 115, col 15: line 94, col 15: Tensor shapes are not broadcastable:
+     lhs_shape=[3, 386, 386], rhs_shape=[4, 386, 386]" -> Qwen-Image 2.1's VAE decodes RGBA (4 ch); the crop
+    is RGB [3,...] and the refined patch [4,...]; lerp in paste_region failed. Fix ba8530a: patch_rgb =
+    tensor::index_select(patch, axis=0, indices=[0,1,2]) before paste_region (alpha still taken from canvas).
+- Stack patch fc92be8 pushed; CI run 53283106139 (title job 165010135935, watcher vivid-nudibranch).
+- Next: title green -> download artifact -> deploy (script /tmp/deploy_ad4.py; change art25 path) -> /tmp/ad_test.py.
+  Check: face image adetailer on completes, image differs from off, log for detector/refine timings.
 ### STATE 2027-01-02 12:56 — speed experiment: NO GAIN (rejected); ADetailer build deployed, DGL dup-binding fixed (CI 53280605894)
 
 - Speed bench (same prompt/seed/8 steps/512, alternated builds on the console):
