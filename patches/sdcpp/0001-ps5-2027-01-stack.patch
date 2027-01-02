@@ -74,7 +74,7 @@ index b0fb3ff..c32e9a1 100644
          return false;
      }
 diff --git a/examples/common/dgl_model_sources.cpp b/examples/common/dgl_model_sources.cpp
-index 703c415..c9df5a9 100644
+index 703c415..e97f333 100644
 --- a/examples/common/dgl_model_sources.cpp
 +++ b/examples/common/dgl_model_sources.cpp
 @@ -3,11 +3,16 @@
@@ -94,25 +94,19 @@ index 703c415..c9df5a9 100644
  #ifdef _WIN32
  #ifndef NOMINMAX
  #define NOMINMAX
-@@ -80,8 +85,38 @@ static bool inside(const fs::path& root, const fs::path& path) {
+@@ -80,8 +85,32 @@ static bool inside(const fs::path& root, const fs::path& path) {
      return parent == root.end() && child != path.end();
  }
  
-+// PS5SD: the console's fs::current_path() throws (pathconf fails: Invalid argument),
-+// and fs::canonical/fs::weakly_canonical fail where realpath() does. getcwd() or "/",
-+// and a path that is absolute and exists taken as it is, made normal by its text.
++// PS5SD: the console's fs::current_path() throws (pathconf fails: Invalid argument) and
++// getcwd() hung the console in model_current_path; the ec overload gives EINVAL quickly,
++// then "/" (the app's paths are absolute). fs::canonical/fs::weakly_canonical fail where
++// realpath() does: an absolute existing path is taken as it is, made normal by its text.
 +static fs::path current_dir() {
 +    std::error_code ec;
 +    fs::path path = fs::current_path(ec);
 +    if (!ec && !path.empty())
 +        return path;
-+    char buffer[PATH_MAX];
-+#ifdef _WIN32
-+    if (_getcwd(buffer, static_cast<int>(sizeof buffer)) != nullptr)
-+#else
-+    if (getcwd(buffer, sizeof buffer) != nullptr)
-+#endif
-+        return fs::path(buffer);
 +    return fs::path("/");
 +}
 +
@@ -134,7 +128,7 @@ index 703c415..c9df5a9 100644
      if (!root.has_filename() && root.has_relative_path())
          root = root.parent_path();
      const auto status = fs::status(root);
-@@ -93,7 +128,7 @@ static fs::path canonical_download_root(const fs::path& path) {
+@@ -93,7 +122,7 @@ static fs::path canonical_download_root(const fs::path& path) {
  DGLModelSources::DGLModelSources(const DGLModelSourceOptions& options,
                                   std::vector<fs::path> model_roots,
                                   std::function<bool(const fs::path&)> readable)
@@ -143,7 +137,7 @@ index 703c415..c9df5a9 100644
      // A missing root keeps its trailing separator, which adds an empty component that no child has.
      for (auto& root : model_roots_)
          if (!root.has_filename() && root.has_relative_path())
-@@ -281,7 +316,7 @@ fs::path DGLModelSources::download_target(const DGLModelSourceDeclaration& entry
+@@ -281,7 +310,7 @@ fs::path DGLModelSources::download_target(const DGLModelSourceDeclaration& entry
          !(readable_ && readable_(path.lexically_normal())))
          throw std::runtime_error("UNC model path requires an explicitly allowed download directory");
  #endif
@@ -3462,7 +3456,7 @@ index 040adbe..62f8222 100644
 +}
 +#endif
 diff --git a/examples/server/model_catalog.cpp b/examples/server/model_catalog.cpp
-index 68b398a..0d79a01 100644
+index 68b398a..8263c84 100644
 --- a/examples/server/model_catalog.cpp
 +++ b/examples/server/model_catalog.cpp
 @@ -1,6 +1,11 @@
@@ -3486,7 +3480,7 @@ index 68b398a..0d79a01 100644
      for (const auto& slot : k_model_slots) {
          (params.*slot.field).clear();
      }
-@@ -92,12 +97,77 @@ bool model_path_inside(const fs::path& root, const fs::path& path) {
+@@ -92,12 +97,69 @@ bool model_path_inside(const fs::path& root, const fs::path& path) {
      return child != path.end();
  }
  
@@ -3512,20 +3506,12 @@ index 68b398a..0d79a01 100644
 +// argument): getcwd() or "/".
 +fs::path model_current_path() {
 +    std::error_code ec;
-+    LOG_INFO("ps5sd: cp: fs::current_path(ec)");
 +    fs::path path = fs::current_path(ec);
-+    LOG_INFO("ps5sd: cp: ec=%d path='%s'", ec.value(), path.u8string().c_str());
 +    if (!ec && !path.empty())
 +        return path;
-+    char buffer[PATH_MAX];
-+#ifdef _WIN32
-+    const char* got = _getcwd(buffer, static_cast<int>(sizeof buffer));
-+#else
-+    const char* got = getcwd(buffer, sizeof buffer);
-+#endif
-+    LOG_INFO("ps5sd: current_path failed (%s); getcwd %s", ec.message().c_str(), got != nullptr ? got : "failed too");
-+    if (got != nullptr)
-+        return fs::path(buffer);
++    // PS5SD: getcwd() hung the console here (current_path(ec) gives EINVAL, empty); the
++    // console's app runs with every path absolute, so "/" is the fallback.
++    LOG_INFO("ps5sd: current_path failed (ec=%d %s); using /", ec.value(), ec.message().c_str());
 +    return fs::path("/");
 +}
 +
@@ -3566,7 +3552,7 @@ index 68b398a..0d79a01 100644
          root.path = absolute.lexically_normal();
      root.primary  = primary;
      uint64_t hash = 14695981039346656037ULL;
-@@ -141,12 +211,12 @@ static void add_startup_index_shards(ServerFileAccess& policy, const fs::path& i
+@@ -141,12 +203,12 @@ static void add_startup_index_shards(ServerFileAccess& policy, const fs::path& i
      const auto shards = index.find("weight_map");
      if (shards == index.end() || !shards->is_object())
          return;
@@ -3582,7 +3568,7 @@ index 68b398a..0d79a01 100644
              policy.configured_files.insert(model_path_key(path));
      }
  }
-@@ -156,8 +226,8 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
+@@ -156,8 +218,8 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
          const auto& source = config.*slot.field;
          if (source.empty() || slot.field == &SDContextParams::tokenizer)
              continue;
@@ -3593,7 +3579,7 @@ index 68b398a..0d79a01 100644
          policy.configured_files.insert(model_path_key(resolved));
          if (fs::is_directory(resolved))
              policy.model_bundles.push_back(resolved);
-@@ -167,7 +237,7 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
+@@ -167,7 +229,7 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
  
      auto add_tokenizer = [&](const std::string& path) {
          if (!path.empty())
@@ -3602,7 +3588,7 @@ index 68b398a..0d79a01 100644
      };
      if (config.tokenizer.find('=') == std::string::npos) {
          add_tokenizer(config.tokenizer);
-@@ -594,7 +664,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
+@@ -594,7 +656,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
          const auto& root = source.path;
          for (fs::recursive_directory_iterator it(directory), end; it != end; ++it) {
              std::error_code path_error;
@@ -3611,7 +3597,7 @@ index 68b398a..0d79a01 100644
              if (path_error || !model_path_inside(root, canonical)) {
                  it.disable_recursion_pending();
                  report(source.id + "/" + it->path().lexically_relative(root).generic_u8string(),
-@@ -621,14 +691,14 @@ void refresh_model_catalog(ServerRuntime& runtime) {
+@@ -621,14 +683,14 @@ void refresh_model_catalog(ServerRuntime& runtime) {
          std::map<std::string, std::vector<json>> user_recipes;
          try {
              if (fs::exists(recipe_dir)) {
@@ -3628,7 +3614,7 @@ index 68b398a..0d79a01 100644
                              throw std::runtime_error("recipe must be a file inside the model directory");
                          if (entry.file_size() > 1024 * 1024)
                              throw std::runtime_error("recipe exceeds 1 MiB");
-@@ -673,7 +743,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
+@@ -673,7 +735,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
          for (const auto& category : categories) {
              try {
                  for (const auto& directory : model_category_directories(source, category)) {
@@ -3637,7 +3623,7 @@ index 68b398a..0d79a01 100644
                          report(display_path(directory), "category directory escapes model directory");
                          continue;
                      }
-@@ -812,7 +882,7 @@ ServerModelSelection resolve_model_selection(ServerRuntime& runtime, const json&
+@@ -812,7 +874,7 @@ ServerModelSelection resolve_model_selection(ServerRuntime& runtime, const json&
              throw std::runtime_error("unknown model or incorrect category: " + id);
          }
          const auto& root    = file->second.root.path;
@@ -3646,7 +3632,7 @@ index 68b398a..0d79a01 100644
          if (!model_path_inside(root, path) || !fs::is_regular_file(path)) {
              throw std::runtime_error("model file must remain inside the model directory: " + id);
          }
-@@ -867,3 +937,15 @@ bool set_current_model(ServerRuntime& runtime, ServerModelSelection&& selection,
+@@ -867,3 +929,15 @@ bool set_current_model(ServerRuntime& runtime, ServerModelSelection&& selection,
      ++models.revision;
      return true;
  }
