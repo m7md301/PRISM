@@ -649,6 +649,24 @@ runs of the same ref, so do not push while a title build is in flight unless nee
   false), video metadata/infotext (sd_get_generation_metadata returns {} for video; video saves
   DGL source as parameters), hires metadata fields absent from the synthesized legacy JSON.
 
+### STATE 2027-01-02 12:56 — speed experiment: NO GAIN (rejected); ADetailer build deployed, DGL dup-binding fixed (CI 53280605894)
+
+- Speed bench (same prompt/seed/8 steps/512, alternated builds on the console):
+  baseline 400a530: first DGL 19.27s/wall 20.9s, steady 15.44-15.46s.
+  exp 46b35a9+ggml 029222dd: first 19.29s/wall 20.7s, steady 15.34-15.42s. => no gain (<1%). Decision: stay on
+  400a530; abandon exp/upstream7 branch (fixes only, not speed). Console back on v3.0.0 after bench.
+- ADetailer build (CI 53277220226 title success, eboot 177081340B) deployed 12:47. capabilities.features.adetailer
+  = true (detector /data/PRISM/adetailer/face_yolov8n.safetensors found by app).
+- First img_gen with adetailer -> failed 0.49s: DGL compile error "line 153, column 13: duplicate binding 'image'".
+  Cause: template did `image = fold(...)` rebinding the image var (DGL binds a name once). Fix 143a9a8:
+  include binds adetailer_image = fold(...); entries return {image = adetailer_image} under {% if flags.adetailer %}
+  (else return {image = image}); detector var renamed ad_detector. Stack patch 6c14bec -> CI 53280605894
+  (title job 165002332934, started ~12:53).
+- Validated the adetailer DGL helpers + call sequence via POST /sdcpp/v1/dgl/jobs sd_dgl_check (HTTP 202 = syntax
+  OK; job then failed only on the fake model path, as expected).
+- NOTE: console currently runs the pre-fix ADetailer build 5a963e3: any img_gen with adetailer on fails at compile;
+  requests with "adetailer": false work. Deploy 6c14bec build as soon as its title job is green, then test:
+  faces prompt with adetailer (compare to false), timing, gallery metadata (hires test image fields).
 ### STATE 2027-01-02 12:13 — ADetailer + video/hires metadata WRITTEN; CI run 53276851988 building (patch f98c3be)
 
 sdcpp worktree commit 809c4db (branch upg/sdcpp-2027-01), stack patch f98c3be (8828 lines) pushed, CI run
