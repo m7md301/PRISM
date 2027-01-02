@@ -649,6 +649,51 @@ runs of the same ref, so do not push while a title build is in flight unless nee
   false), video metadata/infotext (sd_get_generation_metadata returns {} for video; video saves
   DGL source as parameters), hires metadata fields absent from the synthesized legacy JSON.
 
+### STATE 2027-01-02 11:34 — run 22 deployed: txt→img→save→gallery INFO OK; capabilities features TRUE; caption/upscale/sdapi/img2img/hires/repeat OK
+
+- CI run 53269562654 (de46721 + 1c3b3e4): title SUCCESS (job done 11:22); host Tests still running (started 11:25;
+  Build CPU took 18 min 11:07→11:25). Artifact /tmp/title-art22 (eboot 177044476 B). Uploaded 173s (1 MB/s),
+  launched 11:26:53. Log: load OK, Ready.
+- /sdcpp/v1/capabilities: supported_modes [img_gen]; features: cache/control_image/hires/init_image/lora/mask_image/
+  preview/ref_images/vae_tiling TRUE, adetailer false; text_generation available true (qwen3vl 8.2B vision).
+  generation_features all true except ip_adapter/slg/shifted_timestep (as command-line recipe).
+- Tests passed on console (all returned ok, no crashes; app log has no uncaught):
+  * txt_gen "Say hello" -> "Hello!" 4.14s; then img_gen 512x512 8 plots -> 22.2s, saved sd_20270102_115355_000.png;
+    gallery/info: prompt + sdcpp {schema sdcpp.generation/v1, prompt, seed "1", width/height 512, sample_params
+    {steps 8, euler, flux, txt_cfg 1.0, eta 0}, models diffusion_model+vae basename, ps5sd preset+seconds 19.2};
+    parameters = A1111 text + ", SDCPP: {...}".
+  * vision caption: txt_gen with image=base64 PNG -> "7. A single red apple on a wooden surface." 2.06s (278 prompt tok).
+  * upscale: POST /sdcpp/v1/upscale image=128x128 PNG, upscaler RealESRGAN_x4plus -> 3.9s, 512x512, saved
+    sd_20270102_115705_001.png; generation_info is the DGL source string (as upstream). Gallery info for it:
+    parameters = DGL source, sdcpp null (expected: new engine has no infotext for upscales).
+  * sdapi: POST /sdapi/v1/txt2img 256x256 steps 4 -> 8.6s, info JSON (all_prompts/seeds/generation_info DGL string),
+    saved sd_20270102_115746_002.png; gallery info fine.
+  * img2img: img_gen init_image=base64 (the 512 apple), strength 0.45 -> completed, saved ..._115805_003.png;
+    gallery prompt has "Denoising strength" in params (sdcpp sample_params has strength? check).
+  * hires: 256x256 + hires {enabled, scale 1.5, steps 4, denoising 0.5} -> 17.7s, saved ..._115844_004.png.
+  * repeat=2: 128x128 -> both saved ..._115901_005.png and ..._115907_006.png; job result keeps last (repeat.done 2
+    in job JSON per code).
+- CI run 53269562654: title SUCCESS + host SUCCESS (Tests step 11:25→~11:50) — both jobs green at 11:53.
+- More tests passed after (all ok, no crash):
+  * LoRA: lora [{"path":"cndamiph_Candid_Amateur_iPhone_Qwen21_v1.safetensors","multiplier":0.8}] 256px 8.20s;
+    log "LoRA apply mode: forward", "320 / 384 LoRA tensors have been applied".
+  * mask (inpaint): init_image 512 apple + mask_image (white 200px square) strength 0.85 -> 20.9s, saved
+    ..._120731_008.png. Visual: center square repainted to a teal cup form, outside unchanged (soft edge) — works.
+  * ref_images (edit): ref_images [b64 apple], prompt "make the apple bright blue, watercolor painting" -> 27.4s,
+    saved ..._120803_009.png. Visual: blue watercolor apple on same table — works.
+  * OpenAI POST /v1/images/generations {prompt,size 256x256,steps 4} -> 8.6s, data[0].b64_json 182KB — works.
+  * Model switch via app API: GET /ps5sd/v1/app/models (~10s scan; active sakura-turbo-uncensored-kit);
+    POST /ps5sd/v1/app/models/active {"id":"z-image-turbo"} -> switching true -> loaded z-image-turbo in ~11s;
+    img_gen 384x256 4 steps on z-image = 13.6s ok (model name shows z_image_turbo-Q4_K.gguf, txtgen available);
+    POST active sakura-turbo-uncensored-kit -> back loaded in ~5s. Both directions OK.
+  * sdapi/img2img covered above; /sdapi/v1/loras exists; note: /sdcpp/v1/model-files only lists loras -> server-side
+    "model" selection (recipes) not active because app launches via command-line recipe (expected).
+- Left untested: standby (needs app restart in standby; low value), video (no video model), control_image (needs
+  ControlNet preset), sdapi img2img (native img2img covers the engine path).
+- Next: upstream perf experiment branch (7 commits after 400a530 + ggml 029222dd) then cleanup and final report.
+- Also found upstream (after 400a530, 7 commits to master today): ec7ae4c1 perf Vulkan/CUDA/HIP, a3c8aa49 AVX2/VNNI
+  CPU kernels, ggml 029222dd. Decision: after v3 verified, test-merge on a branch & benchmark 512 before/after.
+
 ### Build (host, /tmp/sdbuild)
 
 ```sh
