@@ -1,8 +1,35 @@
 diff --git a/examples/common/common.cpp b/examples/common/common.cpp
-index b0fb3ff..45c3e49 100644
+index b0fb3ff..c32e9a1 100644
 --- a/examples/common/common.cpp
 +++ b/examples/common/common.cpp
-@@ -1770,18 +1770,37 @@ bool decode_base64_bytes_strict(std::string_view encoded, std::vector<uint8_t>&
+@@ -1140,6 +1140,26 @@ ArgOptions SDGenerationParams::get_options() {
+          "the negative prompt (default: \"\")",
+          0,
+          &negative_prompt},
++        {"",
++         "--ad-model",
++         "path to a converted YOLOv8 detection model for ADetailer",
++         0,
++         &ad_model_path},
++        {"",
++         "--ad-prompt",
++         "ADetailer prompt; empty inherits the main prompt, supports [PROMPT], [SEP], and [SKIP]",
++         0,
++         &ad_prompt},
++        {"",
++         "--ad-negative-prompt",
++         "ADetailer negative prompt; empty inherits the main negative prompt, supports [PROMPT] and [SEP]",
++         0,
++         &ad_negative_prompt},
++        {"",
++         "--extra-ad-args",
++         "extra ADetailer args, key=value list",
++         (int)',',
++         &extra_ad_args},
+         {"-i",
+          "--init-img",
+          "path to the init image",
+@@ -1770,18 +1790,37 @@ bool decode_base64_bytes_strict(std::string_view encoded, std::vector<uint8_t>&
      return true;
  }
  
