@@ -664,6 +664,18 @@ runs of the same ref, so do not push while a title build is in flight unless nee
   vae_tiling, control_image, adetailer), text_generation available.
 - Still untested: video generation + video metadata (needs wan22-ti2v-5b switch, heavy),
   standby (low value). Loop automation stopped here; main session asked the user about video.
+### STATE 2027-01-02 13:45 — DONE: v3.0.0 (fc92be8 stack) verified on console; CI 53283106139 title+host SUCCESS
+
+- Final build: stack patch fc92be8 (sdcpp ba8530a), CI run 53283106139 fully green (title + host tests).
+  Console runs that build (eboot 177081884B, uploaded 13:33); capabilities adetailer=true; model sakura.
+- The 10-min loop verification sweep (user's loop automation) ran a full re-check: text 4.7s, caption 2.9s,
+  img_gen 9.4s?, img2img 9.7, inpaint 7.5, edit ref 11.9, LoRA 11.6, repeat x2 11.4, hires 13.9, upscale 3.4,
+  sdapi 8.4, OpenAI 8.7, control_image 24.9s; model switches sakura<->z-image and controlnet OK; back on sakura.
+  It stopped its own loop automation when done.
+- Still untested: video generation + its metadata (needs wan22-ti2v-5b switch), standby.
+- Next (user decision): create the v3.0.0 GitHub release (tag + ps5sd-title zip from CI artifact) and catalog PR;
+  cleanup: delete remote branch exp/upstream7 (rejected), maybe docs pass (README/api.md already say 3.0.0).
+
 ### STATE 2027-01-02 13:36 — ADetailer WORKS on console (fc92be8 build); parity restored except video untested
 
 - Deployed fc92be8 build 13:33 (caps adetailer=true). ADetailer img_gen face prompt 512/8/seed7:
