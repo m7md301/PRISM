@@ -3462,7 +3462,7 @@ index 040adbe..62f8222 100644
 +}
 +#endif
 diff --git a/examples/server/model_catalog.cpp b/examples/server/model_catalog.cpp
-index 68b398a..ba1de8a 100644
+index 68b398a..0d79a01 100644
 --- a/examples/server/model_catalog.cpp
 +++ b/examples/server/model_catalog.cpp
 @@ -1,6 +1,11 @@
@@ -3486,7 +3486,7 @@ index 68b398a..ba1de8a 100644
      for (const auto& slot : k_model_slots) {
          (params.*slot.field).clear();
      }
-@@ -92,12 +97,72 @@ bool model_path_inside(const fs::path& root, const fs::path& path) {
+@@ -92,12 +97,77 @@ bool model_path_inside(const fs::path& root, const fs::path& path) {
      return child != path.end();
  }
  
@@ -3512,7 +3512,9 @@ index 68b398a..ba1de8a 100644
 +// argument): getcwd() or "/".
 +fs::path model_current_path() {
 +    std::error_code ec;
++    LOG_INFO("ps5sd: cp: fs::current_path(ec)");
 +    fs::path path = fs::current_path(ec);
++    LOG_INFO("ps5sd: cp: ec=%d path='%s'", ec.value(), path.u8string().c_str());
 +    if (!ec && !path.empty())
 +        return path;
 +    char buffer[PATH_MAX];
@@ -3553,15 +3555,18 @@ index 68b398a..ba1de8a 100644
  ModelRoot make_model_root(const fs::path& path, bool primary) {
      ModelRoot root;
 -    const auto absolute = fs::absolute(path);
++    LOG_INFO("ps5sd: mmr: path '%s'", path.u8string().c_str());
 +    const auto absolute = model_absolute(path);
++    LOG_INFO("ps5sd: mmr: absolute '%s'", absolute.u8string().c_str());
      std::error_code ec;
      root.path = fs::weakly_canonical(absolute, ec);
 -    if (ec)
++    LOG_INFO("ps5sd: mmr: weakly ec=%d '%s'", ec.value(), root.path.u8string().c_str());
 +    if (ec || root.path.empty())  // PS5SD: empty where realpath() fails
          root.path = absolute.lexically_normal();
      root.primary  = primary;
      uint64_t hash = 14695981039346656037ULL;
-@@ -141,12 +206,12 @@ static void add_startup_index_shards(ServerFileAccess& policy, const fs::path& i
+@@ -141,12 +211,12 @@ static void add_startup_index_shards(ServerFileAccess& policy, const fs::path& i
      const auto shards = index.find("weight_map");
      if (shards == index.end() || !shards->is_object())
          return;
@@ -3577,7 +3582,7 @@ index 68b398a..ba1de8a 100644
              policy.configured_files.insert(model_path_key(path));
      }
  }
-@@ -156,8 +221,8 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
+@@ -156,8 +226,8 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
          const auto& source = config.*slot.field;
          if (source.empty() || slot.field == &SDContextParams::tokenizer)
              continue;
@@ -3588,7 +3593,7 @@ index 68b398a..ba1de8a 100644
          policy.configured_files.insert(model_path_key(resolved));
          if (fs::is_directory(resolved))
              policy.model_bundles.push_back(resolved);
-@@ -167,7 +232,7 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
+@@ -167,7 +237,7 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
  
      auto add_tokenizer = [&](const std::string& path) {
          if (!path.empty())
@@ -3597,7 +3602,7 @@ index 68b398a..ba1de8a 100644
      };
      if (config.tokenizer.find('=') == std::string::npos) {
          add_tokenizer(config.tokenizer);
-@@ -594,7 +659,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
+@@ -594,7 +664,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
          const auto& root = source.path;
          for (fs::recursive_directory_iterator it(directory), end; it != end; ++it) {
              std::error_code path_error;
@@ -3606,7 +3611,7 @@ index 68b398a..ba1de8a 100644
              if (path_error || !model_path_inside(root, canonical)) {
                  it.disable_recursion_pending();
                  report(source.id + "/" + it->path().lexically_relative(root).generic_u8string(),
-@@ -621,14 +686,14 @@ void refresh_model_catalog(ServerRuntime& runtime) {
+@@ -621,14 +691,14 @@ void refresh_model_catalog(ServerRuntime& runtime) {
          std::map<std::string, std::vector<json>> user_recipes;
          try {
              if (fs::exists(recipe_dir)) {
@@ -3623,7 +3628,7 @@ index 68b398a..ba1de8a 100644
                              throw std::runtime_error("recipe must be a file inside the model directory");
                          if (entry.file_size() > 1024 * 1024)
                              throw std::runtime_error("recipe exceeds 1 MiB");
-@@ -673,7 +738,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
+@@ -673,7 +743,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
          for (const auto& category : categories) {
              try {
                  for (const auto& directory : model_category_directories(source, category)) {
@@ -3632,7 +3637,7 @@ index 68b398a..ba1de8a 100644
                          report(display_path(directory), "category directory escapes model directory");
                          continue;
                      }
-@@ -812,7 +877,7 @@ ServerModelSelection resolve_model_selection(ServerRuntime& runtime, const json&
+@@ -812,7 +882,7 @@ ServerModelSelection resolve_model_selection(ServerRuntime& runtime, const json&
              throw std::runtime_error("unknown model or incorrect category: " + id);
          }
          const auto& root    = file->second.root.path;
@@ -3641,7 +3646,7 @@ index 68b398a..ba1de8a 100644
          if (!model_path_inside(root, path) || !fs::is_regular_file(path)) {
              throw std::runtime_error("model file must remain inside the model directory: " + id);
          }
-@@ -867,3 +932,15 @@ bool set_current_model(ServerRuntime& runtime, ServerModelSelection&& selection,
+@@ -867,3 +937,15 @@ bool set_current_model(ServerRuntime& runtime, ServerModelSelection&& selection,
      ++models.revision;
      return true;
  }
