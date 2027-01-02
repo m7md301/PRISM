@@ -6262,6 +6262,55 @@ index defb5f8..b36b165 100644
              return result;
          }();
          auto it = counts.find(props.device_id);
+diff --git a/src/dgl/context.cpp b/src/dgl/context.cpp
+index b9abd7a..b7c58d6 100644
+--- a/src/dgl/context.cpp
++++ b/src/dgl/context.cpp
+@@ -184,7 +184,9 @@ namespace sd::dgl {
+         require_file_access(path, SD_DGL_FILE_READ_MODEL);
+         std::error_code error;
+         auto file = std::filesystem::weakly_canonical(std::filesystem::u8path(path), error);
+-        if (error)
++        // PS5SD: the console's weakly_canonical gives an empty path with no error; the
++        // path as it is (made normal by its text) then.
++        if (error || file.empty())
+             return path;
+         const auto canonical = file.u8string();
+         const auto timestamp = std::filesystem::last_write_time(file, error);
+diff --git a/src/dgl/models/component_sources.cpp b/src/dgl/models/component_sources.cpp
+index e576556..151ce3c 100644
+--- a/src/dgl/models/component_sources.cpp
++++ b/src/dgl/models/component_sources.cpp
+@@ -43,7 +43,7 @@ namespace sd::dgl::models {
+         require_file_access(path, SD_DGL_FILE_READ_MODEL);
+         std::error_code error;
+         auto canonical = std::filesystem::weakly_canonical(std::filesystem::u8path(path), error);
+-        return error ? path : canonical.u8string();
++        return error || canonical.empty() ? path : canonical.u8string();  // PS5SD: empty where realpath fails
+     }
+ 
+     const FamilyProbeCache::Entry* FamilyProbeCache::find(const std::string& path) {
+diff --git a/src/dgl/ops/prompt.cpp b/src/dgl/ops/prompt.cpp
+index cf4b438..4c4c6a2 100644
+--- a/src/dgl/ops/prompt.cpp
++++ b/src/dgl/ops/prompt.cpp
+@@ -119,7 +119,15 @@ namespace sd::dgl::ops {
+             if (!model.supports_textual_inversion())
+                 throw std::runtime_error("inline textual inversion requires an SD 1.x, SD 2.x or SDXL CLIP text encoder");
+             sd::require_file_access(part.content, SD_DGL_FILE_READ_MODEL);
+-            part.content = std::filesystem::weakly_canonical(std::filesystem::u8path(part.content)).generic_u8string();
++            {
++                std::error_code canonical_error;
++                auto canonical = std::filesystem::weakly_canonical(std::filesystem::u8path(part.content), canonical_error);
++                // PS5SD: empty where realpath() fails (the console); keep the path as it is.
++                if (canonical_error || canonical.empty())
++                    part.content = std::filesystem::u8path(part.content).generic_u8string();
++                else
++                    part.content = canonical.generic_u8string();
++            }
+             ModelLoader::FileStamp stamp;
+             if (!ModelLoader::read_file_stamp(part.content, stamp))
+                 throw std::runtime_error("cannot inspect textual inversion '" + part.content + "'");
 diff --git a/src/llm_generate.cpp b/src/llm_generate.cpp
 new file mode 100644
 index 0000000..05596bf
