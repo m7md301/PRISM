@@ -148,10 +148,10 @@ index 703c415..e97f333 100644
                                                [&](const auto& root) { return inside(root, target); })) {
 diff --git a/examples/common/generation_metadata.cpp b/examples/common/generation_metadata.cpp
 new file mode 100644
-index 0000000..05205ff
+index 0000000..5377b05
 --- /dev/null
 +++ b/examples/common/generation_metadata.cpp
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,249 @@
 +#include "generation_metadata.h"
 +
 +#include <cctype>
@@ -159,6 +159,7 @@ index 0000000..05205ff
 +#include <map>
 +
 +#include "json.hpp"
++#include "stable-diffusion.h"
 +
 +static void relativize_lora_paths(nlohmann::json& info, const std::filesystem::path& root) {
 +    if (info.contains("loras")) {
@@ -212,7 +213,72 @@ index 0000000..05205ff
 +    return params.contains("seed") ? std::stoll(params.at("seed").get<std::string>()) : fallback;
 +}
 +
-+std::string generation_info_to_webui(const std::string& text) {
++// PS5SD: generation info of the new engine (patches/sdcpp 2027-01) is the DGL source
++// itself, not JSON. sd_get_generation_metadata reads the request back from it; the
++// image metadata and the gallery keep the "sdcpp.generation/v1" JSON older files carry.
++static bool is_legacy_generation_info(const std::string& info) {
++    return !info.empty() && info[0] == '{';
++}
++
++static std::string file_name_of(const std::string& path) {
++    const auto at = path.find_last_of("/\\");
++    return at == std::string::npos ? path : path.substr(at + 1);
++}
++
++static nlohmann::json metadata_of_source(const std::string& source) {
++    const char* text = sd_get_generation_metadata(source.c_str());
++    if (text == nullptr)
++        return nlohmann::json::object();
++    auto meta = nlohmann::json::parse(text, nullptr, false);
++    return meta.is_discarded() || !meta.is_object() ? nlohmann::json::object() : meta;
++}
++
++static nlohmann::json legacy_generation_info(const nlohmann::json& meta) {
++    using nlohmann::json;
++    json info = {{"schema", "sdcpp.generation/v1"}, {"kind", "image"}};
++    for (const auto* key : {"prompt", "negative_prompt", "width", "height", "clip_skip", "strength"})
++        if (meta.contains(key))
++            info[key] = meta.at(key);
++    if (meta.contains("seed")) {
++        if (meta.at("seed").is_number_integer())
++            info["seed"] = std::to_string(meta.at("seed").get<int64_t>());
++        else
++            info["seed"] = meta.at("seed");
++    }
++    json sampling = json::object();
++    if (meta.contains("steps"))
++        sampling["sample_steps"] = meta.at("steps");
++    if (meta.contains("method"))
++        sampling["sample_method"] = meta.at("method");
++    if (meta.contains("scheduler"))
++        sampling["scheduler"] = meta.at("scheduler");
++    if (meta.contains("eta"))
++        sampling["eta"] = meta.at("eta");
++    if (meta.contains("cfg_scale"))
++        sampling["guidance"] = {{"txt_cfg", meta.at("cfg_scale")}};
++    if (!sampling.empty())
++        info["sample_params"] = sampling;
++    json models = json::object();
++    if (meta.contains("model_path") && meta.at("model_path").is_string())
++        models["diffusion_model"] = file_name_of(meta.at("model_path").get<std::string>());
++    if (meta.contains("vae_path") && meta.at("vae_path").is_string())
++        models["vae"] = file_name_of(meta.at("vae_path").get<std::string>());
++    if (!models.empty())
++        info["models"] = models;
++    if (meta.contains("loras") && meta.at("loras").is_array() && !meta.at("loras").empty()) {
++        json loras = json::array();
++        for (const auto& lora : meta.at("loras")) {
++            json item = {{"path", lora.value("path", "")}, {"is_high_noise", false}};
++            if (lora.contains("weight"))
++                item["multiplier"] = lora.at("weight");
++            loras.push_back(item);
++        }
++        info["loras"] = loras;
++    }
++    return info;
++}
++
++static std::string legacy_generation_info_to_webui(const std::string& text) {
 +    using nlohmann::json;
 +    if (text.empty())
 +        return "";
@@ -310,11 +376,30 @@ index 0000000..05205ff
 +    return result;
 +}
 +
++std::string generation_info_to_webui(const std::string& text) {
++    if (text.empty())
++        return "";
++    if (is_legacy_generation_info(text))
++        return legacy_generation_info_to_webui(text);
++    const auto meta = metadata_of_source(text);
++    const auto at   = meta.find("infotext");
++    return at != meta.end() && at->is_string() ? at->get<std::string>() : "";
++}
++
 +std::string generation_info_to_image_metadata(const std::string& info) {
 +    if (info.empty())
 +        return "";
++    if (is_legacy_generation_info(info)) {
++        const auto parameters = legacy_generation_info_to_webui(info);
++        return parameters.empty() ? info : parameters + ", SDCPP: " + info;
++    }
++    const auto meta = metadata_of_source(info);
++    if (meta.empty())
++        return info;
 +    const auto parameters = generation_info_to_webui(info);
-+    return parameters.empty() ? info : parameters + ", SDCPP: " + info;
++    if (parameters.empty())
++        return info;
++    return parameters + ", SDCPP: " + legacy_generation_info(meta).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 +}
 diff --git a/examples/common/generation_metadata.h b/examples/common/generation_metadata.h
 new file mode 100644
@@ -3943,7 +4028,7 @@ index 2993a63..65a0a3d 100644
          json r;
          r["samples_format"]      = "png";
 diff --git a/examples/server/routes_sdcpp.cpp b/examples/server/routes_sdcpp.cpp
-index c0608de..68074f8 100644
+index c0608de..abc794c 100644
 --- a/examples/server/routes_sdcpp.cpp
 +++ b/examples/server/routes_sdcpp.cpp
 @@ -1,3 +1,5 @@
@@ -4240,7 +4325,7 @@ index c0608de..68074f8 100644
  void register_sdcpp_api_endpoints(httplib::Server& svr, ServerRuntime& rt) {
      ServerRuntime* runtime = &rt;
      RuntimeRoutes routes(svr, rt);
-@@ -594,6 +770,295 @@ void register_sdcpp_api_endpoints(httplib::Server& svr, ServerRuntime& rt) {
+@@ -594,6 +770,301 @@ void register_sdcpp_api_endpoints(httplib::Server& svr, ServerRuntime& rt) {
          submit_generation_job(*runtime, req, res, VID_GEN);
      });
  
@@ -4509,7 +4594,13 @@ index c0608de..68074f8 100644
 +            }
 +
 +            json out;
-+            out["generation_info"] = generation_info.empty() ? json::object() : json::parse(generation_info, nullptr, false);
++            if (generation_info.empty()) {
++                out["generation_info"] = json::object();
++            } else {
++                // PS5SD: of the new engine the info is the DGL source (a string), older ones JSON.
++                auto parsed            = json::parse(generation_info, nullptr, false);
++                out["generation_info"] = parsed.is_discarded() ? json(generation_info) : parsed;
++            }
 +            out["saved"]           = std::move(saved_names);
 +            out["upscaler"]        = used_name;
 +            out["scale"]           = factor;
