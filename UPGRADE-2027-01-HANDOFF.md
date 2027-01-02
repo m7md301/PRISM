@@ -686,6 +686,10 @@ runs of the same ref, so do not push while a title build is in flight unless nee
   Main patch 8adfc93; CI run 53287721325 (title job 165024896912, watcher sharp-seaslug).
 - Next: title green -> download -> deploy (/tmp/deploy_ad4.py adapted) -> test: switch sakura->z-image->sakura
   => capabilities text_generation still true, Enhance text + vision still OK; img_gen OK after switch.
+
+- 14:15: CI 53287721325 (8adfc93, unload-on-switch fix) title SUCCESS (host running); artifact downloaded to
+  /tmp/title-art27/PPSA99377/eboot.bin (177082012B); deploy script /tmp/deploy_ad6.py ready. HOLD console:
+  user said he is playing (~1h, will tell when done) -> deploy + switch-cycle test then.
 ### STATE 2027-01-02 13:50 — VIDEO verified: Wan 2.2 TI2V 5B vid_gen OK + video metadata OK
 
 - Switched app model wan22-ti2v-5b (loaded ~4s), caps modes ['vid_gen'], output formats webm/webp/avi.
