@@ -3581,7 +3581,7 @@ index 040adbe..739441d 100644
 +}
 +#endif
 diff --git a/examples/server/model_catalog.cpp b/examples/server/model_catalog.cpp
-index 68b398a..450002b 100644
+index 68b398a..124dff4 100644
 --- a/examples/server/model_catalog.cpp
 +++ b/examples/server/model_catalog.cpp
 @@ -1,6 +1,11 @@
@@ -3748,7 +3748,56 @@ index 68b398a..450002b 100644
                          report(display_path(directory), "category directory escapes model directory");
                          continue;
                      }
-@@ -812,7 +874,7 @@ ServerModelSelection resolve_model_selection(ServerRuntime& runtime, const json&
+@@ -728,26 +790,34 @@ json model_status(const ServerRuntime& runtime) {
+     return status;
+ }
+ 
++// The recipe of a model given on the command line (or loaded with sd_server_load):
++// no catalog entry, every feature on. The capabilities read the generation features
++// from it, so a load without it would advertise none.
++static json command_line_recipe() {
++    json features = json::array();
++    for (const auto& feature : k_recipe_features)
++        features.push_back(feature.first);
++    json recipe = {
++        {"id", "@command-line"},
++        {"name", "Command-line model (all features)"},
++        {"source", "command_line"},
++        {"description", "Uses the model and generation defaults specified on the command line."},
++        {"slots", json::array()},
++        {"defaults", json::object()},
++        {"size_multiple", 8},
++        {"features", features},
++    };
++    recipe["effective_features"] = resolve_recipe_features(recipe);
++    return recipe;
++}
++
+ void initialize_server_models(ServerRuntime& runtime) {
+     auto& models        = *runtime.models;
+     models.base_context = *runtime.ctx_params;
+     clear_model_paths(models.base_context);
+     models.base_defaults = *runtime.default_gen_params;
+     if (has_current_model(runtime)) {
+-        json features = json::array();
+-        for (const auto& feature : k_recipe_features)
+-            features.push_back(feature.first);
+-        models.current_recipe = {
+-            {"id", "@command-line"},
+-            {"name", "Command-line model (all features)"},
+-            {"source", "command_line"},
+-            {"description", "Uses the model and generation defaults specified on the command line."},
+-            {"slots", json::array()},
+-            {"defaults", json::object()},
+-            {"size_multiple", 8},
+-            {"features", features},
+-        };
+-        models.current_recipe["effective_features"] = resolve_recipe_features(models.current_recipe);
++        models.current_recipe = command_line_recipe();
+     }
+     refresh_model_catalog(runtime);
+ }
+@@ -812,7 +882,7 @@ ServerModelSelection resolve_model_selection(ServerRuntime& runtime, const json&
              throw std::runtime_error("unknown model or incorrect category: " + id);
          }
          const auto& root    = file->second.root.path;
@@ -3757,7 +3806,14 @@ index 68b398a..450002b 100644
          if (!model_path_inside(root, path) || !fs::is_regular_file(path)) {
              throw std::runtime_error("model file must remain inside the model directory: " + id);
          }
-@@ -867,3 +929,15 @@ bool set_current_model(ServerRuntime& runtime, ServerModelSelection&& selection,
+@@ -863,7 +933,22 @@ bool set_current_model(ServerRuntime& runtime, ServerModelSelection&& selection,
+     *runtime.ctx_params         = std::move(selection.context);
+     *runtime.default_gen_params = std::move(selection.defaults);
+     models.current_recipe       = std::move(selection.recipe);
++    if (models.current_recipe.is_null()) {
++        models.current_recipe = command_line_recipe();
++    }
+     models.current_files        = std::move(selection.files);
      ++models.revision;
      return true;
  }
