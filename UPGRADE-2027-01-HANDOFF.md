@@ -649,6 +649,53 @@ runs of the same ref, so do not push while a title build is in flight unless nee
   false), video metadata/infotext (sd_get_generation_metadata returns {} for video; video saves
   DGL source as parameters), hires metadata fields absent from the synthesized legacy JSON.
 
+### PARITY v2.2.14 -> v3.0.0 (user demand 2027-01-02 ~12:00): restore ALL old features before calling it an upgrade
+
+Audit: app OpenAPI paths — all 89 v2.2.14 paths still exist (+13 new DGL/media routes). UI/settings/gallery/model
+installer/uploader unchanged (app-side). Gaps found (must fix):
+1. **ADetailer (Fix faces) missing**: new engine dropped the automatic server pass (DGL script only);
+   capabilities.features.adetailer forced false -> web UI hides the Fix faces group. Need to port.
+2. **Video metadata**: src/api/generation_metadata.cpp returns {} for video programs (early return when
+   latent_shape has frames) -> gallery params for video = raw DGL, no infotext.
+3. **Hires fields in extracted JSON**: legacy_generation_info() emits no "hires" block (infotext has them).
+4. Small: new capabilities recipe_features drops `high_noise_sample_params` for video mode (old had it).
+
+ADetailer port plan (template-level, reuses loaded model in the generation program):
+- src/config.h: ADetailerConfig {enabled, model_path, prompt, negative_prompt, width=512, height=512,
+  strength=0.4, steps=0, cfg=-1, padding=32, mask_blur=4, confidence=0.3, top_k=0, dilate=4} + ImageConfig::adetailer.
+- src/api/options.cpp: ParamGroup img "adetailer.*" specs (enabled, model_path, prompt, negative_prompt, width,
+  height, strength, steps, cfg_scale, padding, mask_blur, confidence, top_k, dilate).
+- examples/common/common.h: SDGenerationParams add `bool adetailer = true;`.
+- examples/common/common.cpp to_image_opt(): set adetailer.* keys from ad_model_path/ad_prompt/ad_negative_prompt/
+  extra_ad_args (parse key=value: confidence, inpaint_padding, mask_blur, inpaint_width, inpaint_height,
+  denoising_strength, steps, cfg_scale, mask_k_largest, dilate_erode); prompts: empty inherits main; [PROMPT].
+  ImgGenJobRequest::to_image_opt(): gen_params.adetailer = adetailer_enabled.
+- src/api/generation_program.cpp: if (image.adetailer.enabled && model_path set) set flags["adetailer"]=true +
+  values: ad_model_path, ad_prompt, ad_negative_prompt, ad_width, ad_height, ad_strength, ad_steps, ad_cfg,
+  ad_clip_skip, ad_padding, ad_mask_blur, ad_confidence, ad_top_k. Skip layered (list output).
+- templates: image_helpers.dgl add adetailer_* fns under {% if flags.adetailer %}: dilate (max_pool 4x4 pad
+  2/1), latent_mask (interpolate to latent+nearest, broadcast [w,h,1,batch]), slice (min(floor(steps*strength)+1,
+  steps)), inpaint_patch (vae_encode crop -> base; predictor(model, cond, prediction="auto"); cfg scale;
+  make_sigmas(...scheduler{{schedule_options}}, steps=ad_steps); add_noise; denoise_mask=max_pool(latent_mask,3x3);
+  sample(..., base=base, denoise_mask=..., method, rng, eta); vae_decode), paste_region (feather lerp),
+  refine_region (crop rgb, mask; resize to ad_w/h; seed+region.index; patch; gaussian_blur feather; blend; keep alpha).
+  New image_adetailer.dgl (body inside main): load_detector(ad_model_path); detections::detect(image, confidence=
+  ad_confidence); detections::filter(top_k=ad_top_k); box_masks map dilate; regions::plan_mask_crops(aspect=
+  [ad_width,ad_height], padding=ad_padding); fold(regions, image, process=adetailer_refine_region, ...).
+  Include `{% if flags.adetailer %}{% include "image_adetailer" %}{% endif %}` before `return {image = image...`
+  in image.dgl, image_edit.dgl, image_inpaint.dgl, image_pixel.dgl, image_sefi.dgl, image_h3.dgl.
+- server: routes_sdcpp capabilities features.adetailer = !defaults.ad_model_path.empty(); restore
+  high_noise_sample_params for video (old recipe_features).
+- file access: allow ad_model_path in policy.configured_files at startup (main.cpp after
+  configure_server_file_access using default_gen_params.ad_model_path) and in sd_server_load (gen_params).
+- metadata: generation_metadata: support video (no early return; add frames/fps keys); hires extraction (from
+  var bindings hires_* -> meta["hires"]); legacy_generation_info: emit hires + video kind; legacy webui adds
+  Frames/FPS.
+- test on console afterwards: Fix faces UI shows + request adetailer true changes faces; adetailer=false skips;
+  video metadata/gallery; hires JSON.
+- (Perf experiment, separate branch exp/upstream7 = upstream 46b35a9 + ggml 029222dd, commit 4c9614f, CI run
+  53274411210; wait until parity work is done before deploying/benchmarking it.)
+
 ### STATE 2027-01-02 11:34 — run 22 deployed: txt→img→save→gallery INFO OK; capabilities features TRUE; caption/upscale/sdapi/img2img/hires/repeat OK
 
 - CI run 53269562654 (de46721 + 1c3b3e4): title SUCCESS (job done 11:22); host Tests still running (started 11:25;
