@@ -3456,7 +3456,7 @@ index 040adbe..62f8222 100644
 +}
 +#endif
 diff --git a/examples/server/model_catalog.cpp b/examples/server/model_catalog.cpp
-index 68b398a..8263c84 100644
+index 68b398a..450002b 100644
 --- a/examples/server/model_catalog.cpp
 +++ b/examples/server/model_catalog.cpp
 @@ -1,6 +1,11 @@
@@ -3511,7 +3511,7 @@ index 68b398a..8263c84 100644
 +        return path;
 +    // PS5SD: getcwd() hung the console here (current_path(ec) gives EINVAL, empty); the
 +    // console's app runs with every path absolute, so "/" is the fallback.
-+    LOG_INFO("ps5sd: current_path failed (ec=%d %s); using /", ec.value(), ec.message().c_str());
++    LOG_INFO("ps5sd: current_path failed (ec=%d); using /", ec.value());
 +    return fs::path("/");
 +}
 +
