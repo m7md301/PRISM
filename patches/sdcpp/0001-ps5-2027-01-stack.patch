@@ -6136,7 +6136,7 @@ index 76807c2..298bc2e 100644
  }
  #endif
 diff --git a/src/api/api.cpp b/src/api/api.cpp
-index 201ba66..cc683de 100644
+index 201ba66..0f4b169 100644
 --- a/src/api/api.cpp
 +++ b/src/api/api.cpp
 @@ -1,4 +1,5 @@
@@ -6145,7 +6145,31 @@ index 201ba66..cc683de 100644
  #include "generation.h"
  #include "options.h"
  #include "result.h"
-@@ -259,3 +260,39 @@ sd_status_t sd_generate_video(sd_ctx_t* context, const sd_vid_gen_opt_t* params,
+@@ -129,13 +130,22 @@ static sd_status_t set_model_options(sd_ctx_t* context, const sd_ctx_opt_t* opti
+         std::unique_lock<std::recursive_mutex> lock(engine.mutex, std::try_to_lock);
+         if (!lock.owns_lock())
+             return sd::api::error(SD_STATUS_BUSY, nullptr, "context is busy");
+-        sd::api::GenerationRun replacement(engine);
+         sd::api::GenerationModel candidate(sd::api::copy_options(options), sd::api::Context);
+         if (kind != SD_RESULT_INVALID) {
+             const bool video = kind == SD_RESULT_VIDEO;
+             if (!sd::api::supports_generation(candidate.definition(engine), video))
+                 return sd::api::error(SD_STATUS_UNSUPPORTED, nullptr, video ? "selected model does not support vid_gen" : "selected model does not support img_gen");
+         }
++        // PS5SD: the DGL components loaded for the old model (text encoder, unet, vae, ...) do not
++        // describe the new one: unload them so the next run loads the new model's own. Left cached,
++        // a text encoder from the previous model (a video model's T5, say) is the first
++        // "loaded text encoder" the text generation probe finds, and Enhance stops working until
++        // a restart; the old weights would also stay in memory. Must run before the run below marks
++        // the DGL context as generating (idle-only).
++        const sd_status_t unloaded = sd_dgl_ctx_unload_models(&engine.execution);
++        if (unloaded != SD_STATUS_OK)
++            return sd::api::error(unloaded, nullptr, "cannot release the components of the previous model");
++        sd::api::GenerationRun replacement(engine);
+         engine.model = std::move(candidate);
+         sd::api::clear_error();
+         return SD_STATUS_OK;
+@@ -259,3 +269,39 @@ sd_status_t sd_generate_video(sd_ctx_t* context, const sd_vid_gen_opt_t* params,
      },
                           SD_STATUS_GENERATION_FAILED);
  }
