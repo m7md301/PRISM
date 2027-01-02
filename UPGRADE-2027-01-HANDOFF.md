@@ -649,6 +649,18 @@ runs of the same ref, so do not push while a title build is in flight unless nee
   false), video metadata/infotext (sd_get_generation_metadata returns {} for video; video saves
   DGL source as parameters), hires metadata fields absent from the synthesized legacy JSON.
 
+### STATE 2027-01-02 13:36 — ADetailer WORKS on console (fc92be8 build); parity restored except video untested
+
+- Deployed fc92be8 build 13:33 (caps adetailer=true). ADetailer img_gen face prompt 512/8/seed7:
+  completed 31.67s wall (DGL 28.81s) vs adetailer=false 18.30s (DGL 15.50s) => +13.3s for one face.
+  Log: loaded 126 tensors face_yolov8n.safetensors; "ADetailer detected 1 object(s)"; "detection 1:
+  object=face, confidence=0.834, bbox=[136.7,50.9,361.0,368.0]".
+  Pixel diff on/off same seed: AE 80173, mean face-region 7.27/255 vs corner 0.56 => face redrawn.
+  SDAPI alwayson_scripts ADetailer path also works: txt2img 256 4 steps + face -> 11.7s, log shows
+  "ADetailer detected 1 object(s)" + DGL 11.02s.
+- Hires metadata verified again on this build (Hires resize/steps/denoise/upscaler + sdcpp hires/sample).
+- Still untested parity: video generation + video metadata (need wan22-ti2v-5b switch), control image,
+  standby. Then cleanup + release/docs.
 ### STATE 2027-01-02 13:14 — ADetailer now reaches the refine pass; RGBA VAE shape mismatch fixed (CI 53283106139); hires metadata OK
 
 - Deployed 6c14bec build (dup-binding fix) 13:11. capabilities adetailer=true.
