@@ -6411,10 +6411,10 @@ index d7b893f..e00d626 100644
 +{% endif %}
  }
 diff --git a/src/api/templates/image_helpers.dgl b/src/api/templates/image_helpers.dgl
-index d382901..fc326c6 100644
+index d382901..d237330 100644
 --- a/src/api/templates/image_helpers.dgl
 +++ b/src/api/templates/image_helpers.dgl
-@@ -78,3 +78,78 @@ fn h3_image_reference_noise(latent, seed) {
+@@ -78,3 +78,81 @@ fn h3_image_reference_noise(latent, seed) {
      return tensor::lerp(latent, noise, 0.001)
  }
  {% endif %}
@@ -6486,9 +6486,12 @@ index d382901..fc326c6 100644
 +    mask = tensor::interpolate(mask_crop, size = [width, height], axes = [1, 2], mode = "nearest_exact")
 +    region_seed = seed + region.index
 +    patch = adetailer_inpaint_patch(image, mask, model, text, vae, prompt, negative_prompt, region_seed, width, height, strength, steps, cfg, method, scheduler, eta, clip_skip, rng_type)
++    // A model whose VAE decodes RGBA (Qwen-Image 2.1) returns a 4-channel patch; the crop is RGB
++    // and keeps the canvas alpha below, so blend the three colour channels.
++    patch_rgb = tensor::index_select(patch, axis = 0, indices = [0, 1, 2])
 +    radius = math::ceil(blur * 2.5)
 +    feather = tensor::gaussian_blur(region.mask, sigma = blur, radius = radius, axes = [1, 2])
-+    refined = adetailer_paste_region(rgb, patch, feather, origin, extent)
++    refined = adetailer_paste_region(rgb, patch_rgb, feather, origin, extent)
 +    alpha = canvas[math::min(3, channels):]
 +    return tensor::concat([refined, alpha], axis = 0)
 +}
