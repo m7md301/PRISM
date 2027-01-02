@@ -1,5 +1,5 @@
 diff --git a/examples/common/common.cpp b/examples/common/common.cpp
-index b0fb3ff..c32e9a1 100644
+index b0fb3ff..b1438b9 100644
 --- a/examples/common/common.cpp
 +++ b/examples/common/common.cpp
 @@ -1140,6 +1140,26 @@ ArgOptions SDGenerationParams::get_options() {
@@ -73,6 +73,94 @@ index b0fb3ff..c32e9a1 100644
      if (image_bytes.empty()) {
          return false;
      }
+@@ -2726,6 +2765,75 @@ SDOptPtr SDGenerationParams::to_image_opt() {
+     set_sample_options(opt, "sample.", sample_params, skip_layers, custom_sigmas, extra_sample_args);
+     set_cache_options(opt, cache_params);
+     set_tiling_options(opt, vae_tiling_params);
++
++    // PS5SD: the ADetailer pass (the old server ran one after every image; the new engine only has
++    // it as a DGL script). The generation program gets these options and runs the pass on its
++    // image. Prompts: an empty ad_prompt inherits the main one; [PROMPT] is the main prompt.
++    const bool ad_on = adetailer && !ad_model_path.empty();
++    opt.set_bool("adetailer.enabled", ad_on);
++    if (ad_on) {
++        auto replace_all = [](std::string& text, const std::string& from, const std::string& to) {
++            if (from.empty())
++                return;
++            for (size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size()))
++                text.replace(at, from.size(), to);
++        };
++        std::string ad_text = ad_prompt.empty() ? prompt : ad_prompt;
++        replace_all(ad_text, "[PROMPT]", prompt);
++        std::string ad_negative = ad_negative_prompt.empty() ? negative_prompt : ad_negative_prompt;
++        replace_all(ad_negative, "[PROMPT]", prompt);
++        int ad_width = 512, ad_height = 512, ad_steps = 0, ad_padding = 32, ad_blur = 4, ad_top_k = 0;
++        float ad_strength = 0.4f, ad_cfg = -1.f, ad_confidence = 0.3f;
++        auto trim_copy = [](const std::string& text) {
++            const auto first = text.find_first_not_of(" \t\r\n");
++            if (first == std::string::npos)
++                return std::string();
++            return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
++        };
++        std::stringstream args(extra_ad_args);
++        for (std::string item; std::getline(args, item, ',');) {
++            const auto equals = item.find('=');
++            if (equals == std::string::npos)
++                continue;
++            std::string key = trim_copy(item.substr(0, equals));
++            std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
++            const auto value = trim_copy(item.substr(equals + 1));
++            try {
++                if (key == "denoising_strength")
++                    ad_strength = std::stof(value);
++                else if (key == "confidence")
++                    ad_confidence = std::stof(value);
++                else if (key == "inpaint_width")
++                    ad_width = std::stoi(value);
++                else if (key == "inpaint_height")
++                    ad_height = std::stoi(value);
++                else if (key == "inpaint_padding")
++                    ad_padding = std::stoi(value);
++                else if (key == "mask_blur")
++                    ad_blur = std::stoi(value);
++                else if (key == "steps")
++                    ad_steps = std::stoi(value);
++                else if (key == "cfg_scale")
++                    ad_cfg = std::stof(value);
++                else if (key == "mask_k_largest")
++                    ad_top_k = std::stoi(value);
++            } catch (const std::exception&) {
++                LOG_WARN("ignoring invalid ADetailer arg '%s'", item.c_str());
++            }
++        }
++        opt.set_string("adetailer.model_path", ad_model_path);
++        opt.set_string("adetailer.prompt", ad_text);
++        opt.set_string("adetailer.negative_prompt", ad_negative);
++        opt.set_int("adetailer.width", ad_width);
++        opt.set_int("adetailer.height", ad_height);
++        opt.set_float("adetailer.strength", ad_strength);
++        opt.set_int("adetailer.steps", ad_steps);
++        opt.set_float("adetailer.cfg_scale", ad_cfg);
++        opt.set_int("adetailer.padding", ad_padding);
++        opt.set_int("adetailer.mask_blur", ad_blur);
++        opt.set_float("adetailer.confidence", ad_confidence);
++        opt.set_int("adetailer.top_k", ad_top_k);
++    }
+     return opt.finish();
+ }
+ 
+diff --git a/examples/common/common.h b/examples/common/common.h
+index 0e1fc1a..a47029d 100644
+--- a/examples/common/common.h
++++ b/examples/common/common.h
+@@ -219,6 +219,7 @@ struct SDGenerationParams {
+     std::string ad_prompt;
+     std::string ad_negative_prompt;
+     std::string extra_ad_args;
++    bool adetailer = true;  // PS5SD: the request's Fix faces box (false turns the pass off)
+     std::optional<int> clip_skip;
+     std::optional<int> width;
+     std::optional<int> height;
 diff --git a/examples/common/dgl_model_sources.cpp b/examples/common/dgl_model_sources.cpp
 index 703c415..e97f333 100644
 --- a/examples/common/dgl_model_sources.cpp
@@ -148,10 +236,10 @@ index 703c415..e97f333 100644
                                                [&](const auto& root) { return inside(root, target); })) {
 diff --git a/examples/common/generation_metadata.cpp b/examples/common/generation_metadata.cpp
 new file mode 100644
-index 0000000..5377b05
+index 0000000..b2bd761
 --- /dev/null
 +++ b/examples/common/generation_metadata.cpp
-@@ -0,0 +1,249 @@
+@@ -0,0 +1,263 @@
 +#include "generation_metadata.h"
 +
 +#include <cctype>
@@ -235,8 +323,10 @@ index 0000000..5377b05
 +
 +static nlohmann::json legacy_generation_info(const nlohmann::json& meta) {
 +    using nlohmann::json;
-+    json info = {{"schema", "sdcpp.generation/v1"}, {"kind", "image"}};
-+    for (const auto* key : {"prompt", "negative_prompt", "width", "height", "clip_skip", "strength"})
++    // PS5SD: a video program carries frames/fps; the old generation info marked it kind "video".
++    const bool video = meta.contains("frames") || meta.contains("fps");
++    json info        = {{"schema", "sdcpp.generation/v1"}, {"kind", video ? "video" : "image"}};
++    for (const auto* key : {"prompt", "negative_prompt", "width", "height", "clip_skip", "strength", "frames", "fps"})
 +        if (meta.contains(key))
 +            info[key] = meta.at(key);
 +    if (meta.contains("seed")) {
@@ -258,6 +348,14 @@ index 0000000..5377b05
 +        sampling["guidance"] = {{"txt_cfg", meta.at("cfg_scale")}};
 +    if (!sampling.empty())
 +        info["sample_params"] = sampling;
++    if (meta.contains("hires") && meta.at("hires").is_object()) {
++        const auto& hires = meta.at("hires");
++        json out          = {{"enabled", hires.value("enabled", true)}};
++        for (const auto* key : {"target_width", "target_height", "steps", "denoising_strength", "upscaler"})
++            if (hires.contains(key))
++                out[key] = hires.at(key);
++        info["hires"] = std::move(out);
++    }
 +    json models = json::object();
 +    if (meta.contains("model_path") && meta.at("model_path").is_string())
 +        models["diffusion_model"] = file_name_of(meta.at("model_path").get<std::string>());
@@ -347,6 +445,10 @@ index 0000000..5377b05
 +    field("CFG scale", sampling.at("guidance").at("txt_cfg"));
 +    field("Seed", info.at("seed"));
 +    field("Size", std::to_string(info.at("width").get<int>()) + "x" + std::to_string(info.at("height").get<int>()));
++    if (info.contains("frames"))
++        field("Frames", info.at("frames"));
++    if (info.contains("fps"))
++        field("FPS", info.at("fps"));
 +    if (info.contains("models")) {
 +        const auto& models   = info.at("models");
 +        auto model           = models.value("diffusion_model", models.value("model", ""));
@@ -3223,7 +3325,7 @@ index 0000000..e9808ce
 +// switches). True when it did; false leaves the route to its own handler.
 +bool app_compat_route(const char* name, const httplib::Request& req, httplib::Response& res);
 diff --git a/examples/server/main.cpp b/examples/server/main.cpp
-index 040adbe..739441d 100644
+index 040adbe..a2f5b44 100644
 --- a/examples/server/main.cpp
 +++ b/examples/server/main.cpp
 @@ -1,4 +1,5 @@
@@ -3363,7 +3465,7 @@ index 040adbe..739441d 100644
      const LogCallbackRegistration log_callback(sd_log_cb, &svr_params);
  
      LOG_VERBOSE("version: %s", version_string().c_str());
-@@ -301,18 +356,25 @@ int main(int argc, const char** argv) {
+@@ -301,18 +356,29 @@ int main(int argc, const char** argv) {
      ctx_params.rpc_servers.reset();
  
      SDOptPtr sd_ctx_params = ctx_params.to_context_opt();
@@ -3381,6 +3483,10 @@ index 040adbe..739441d 100644
 +    LOG_INFO("ps5sd: server: context created");
      try {
          configure_server_file_access(models, svr_params, ctx_params);
++        // PS5SD: the ADetailer detector (--ad-model) is a model file the pass reads (DGL
++        // load_detector); allow it like the model files configure_server_file_access() allowed.
++        if (!default_gen_params.ad_model_path.empty())
++            models.file_access.configured_files.insert(model_path_key(model_weakly_canonical(model_absolute(fs::u8path(default_gen_params.ad_model_path)))));
      } catch (const std::exception& error) {
          LOG_ERROR("Context setup failed: %s", error.what());
          return 1;
@@ -3389,7 +3495,7 @@ index 040adbe..739441d 100644
  
      std::mutex sd_ctx_mutex;
  
-@@ -358,18 +420,24 @@ int main(int argc, const char** argv) {
+@@ -358,18 +424,24 @@ int main(int argc, const char** argv) {
          LOG_ERROR("model catalog initialization failed: %s", e.what());
          return 1;
      }
@@ -3415,7 +3521,7 @@ index 040adbe..739441d 100644
      register_index_endpoints(svr, svr_params, index_html);
      register_media_view_endpoint(svr, svr_params.media_view, models.file_access.output);
      register_openai_api_endpoints(svr, runtime);
-@@ -377,6 +445,9 @@ int main(int argc, const char** argv) {
+@@ -377,6 +449,9 @@ int main(int argc, const char** argv) {
      register_sdcpp_api_endpoints(svr, runtime);
      register_dgl_endpoints(svr, runtime);
      register_model_endpoints(svr, runtime);
@@ -3425,7 +3531,7 @@ index 040adbe..739441d 100644
  
      const bool unix_socket      = is_unix_socket_path(svr_params.listen_ip);
      const std::string bind_host = unix_socket ? unix_socket_bind_path(svr_params.listen_ip) : svr_params.listen_ip;
-@@ -394,10 +465,18 @@ int main(int argc, const char** argv) {
+@@ -394,10 +469,18 @@ int main(int argc, const char** argv) {
      if (unix_socket) {
          begin_unix_socket_cleanup();
      }
@@ -3444,7 +3550,7 @@ index 040adbe..739441d 100644
      if (bound) {
          if (unix_socket && !socket_cleanup) {
              LOG_WARN("cannot track %s, it will not be removed on exit", bind_host.c_str());
-@@ -412,6 +491,11 @@ int main(int argc, const char** argv) {
+@@ -412,6 +495,11 @@ int main(int argc, const char** argv) {
          LOG_ERROR("failed to listen on: %s", listen_address.c_str());
          exit_code = 1;
      }
@@ -3456,7 +3562,7 @@ index 040adbe..739441d 100644
  
      {
          std::lock_guard<std::mutex> lock(async_job_manager.mutex);
-@@ -426,3 +510,123 @@ int main(int argc, const char** argv) {
+@@ -426,3 +514,125 @@ int main(int argc, const char** argv) {
      download_worker.join();
      return exit_code;
  }
@@ -3534,6 +3640,8 @@ index 040adbe..739441d 100644
 +        // model: add this load's model files to it (as configure_server_file_access() does at
 +        // startup for a model given on the command line) or the engine denies reading them.
 +        add_startup_model_sources(runtime->models->file_access, ctx_params);
++        if (!gen_params.ad_model_path.empty())
++            runtime->models->file_access.configured_files.insert(model_path_key(model_weakly_canonical(model_absolute(fs::u8path(gen_params.ad_model_path)))));
 +        LOG_INFO("ps5sd: sd_server_load: model files allowed (%zu)", runtime->models->file_access.configured_files.size());
 +        // an image model on the image path, a video model on the video path
 +        auto try_mode = [&](SDMode mode) {
@@ -4084,7 +4192,7 @@ index 2993a63..65a0a3d 100644
          json r;
          r["samples_format"]      = "png";
 diff --git a/examples/server/routes_sdcpp.cpp b/examples/server/routes_sdcpp.cpp
-index c0608de..abc794c 100644
+index c0608de..550c6ee 100644
 --- a/examples/server/routes_sdcpp.cpp
 +++ b/examples/server/routes_sdcpp.cpp
 @@ -1,3 +1,5 @@
@@ -4122,16 +4230,24 @@ index c0608de..abc794c 100644
          }
      }
  
-@@ -309,6 +317,8 @@ static json make_capabilities_json(ServerRuntime& runtime) {
+@@ -304,10 +312,15 @@ static json make_capabilities_json(ServerRuntime& runtime) {
+                            std::string(key) == "ref_video_audios")))
+                 features[key] = generation_features.at(key);
+         }
+-        if (!video) {
++        if (video) {
++            features["high_noise_sample_params"] = generation_features.at("high_noise");
++        } else {
+             features["mask_image"]       = generation_features.at("mask_image").get<bool>() && generation_features.at("img2img").get<bool>();
              features["control_image"]    = generation_features.at("controlnet").get<bool>() || generation_features.at("control_image").get<bool>();
              features["ip_adapter_image"] = generation_features.at("ip_adapter");
++            // PRISM: the automatic ADetailer pass (Fix faces): with the detector (--ad-model) the
++            // image programs run it after every image (image_adetailer.dgl)
++            features["adetailer"] = !defaults.ad_model_path.empty();
          }
-+        // PRISM: the automatic ADetailer pass is not ported to the new (DGL-only) pipeline yet
-+        features["adetailer"] = false;
          return features;
      };
-     json defaults_by_mode       = json::object();
-@@ -355,7 +365,7 @@ static json make_capabilities_json(ServerRuntime& runtime) {
+@@ -355,7 +368,7 @@ static json make_capabilities_json(ServerRuntime& runtime) {
      if (runtime.svr_params->media_view && !runtime.svr_params->output_dir.empty()) {
          const auto& output  = runtime.models->file_access.output;
          auto paths          = json::array({output.generic_u8string()});
@@ -4140,7 +4256,7 @@ index c0608de..abc794c 100644
          if (!relative.empty())
              paths.push_back(relative.generic_u8string());
          result["media_output"] = {{"paths", std::move(paths)}};
-@@ -376,6 +386,7 @@ static json make_capabilities_json(ServerRuntime& runtime) {
+@@ -376,6 +389,7 @@ static json make_capabilities_json(ServerRuntime& runtime) {
          {"max_generation_pixels", runtime.svr_params->max_generation_pixels},
          {"max_batch_count", 8},
          {"max_queue_size", manager.max_pending_jobs},
@@ -4148,7 +4264,7 @@ index c0608de..abc794c 100644
      };
      result["samplers"]               = samplers;
      result["schedulers"]             = schedulers;
-@@ -385,7 +396,34 @@ static json make_capabilities_json(ServerRuntime& runtime) {
+@@ -385,7 +399,34 @@ static json make_capabilities_json(ServerRuntime& runtime) {
      result["features_by_mode"]       = features_by_mode;
      result["loras"]                  = available_loras;
      result["upscalers"]              = available_upscalers;
@@ -4183,7 +4299,7 @@ index c0608de..abc794c 100644
      return result;
  }
  
-@@ -393,7 +431,15 @@ static bool parse_img_gen_request(const json& body,
+@@ -393,7 +434,15 @@ static bool parse_img_gen_request(const json& body,
                                    ServerRuntime& runtime,
                                    ImgGenJobRequest& request,
                                    std::string& error_message) {
@@ -4200,7 +4316,7 @@ index c0608de..abc794c 100644
  
      refresh_lora_cache(runtime);
      if (!request.gen_params.from_json_str(body.dump(), [&](const std::string& path) {
-@@ -403,6 +449,12 @@ static bool parse_img_gen_request(const json& body,
+@@ -403,6 +452,12 @@ static bool parse_img_gen_request(const json& body,
          return false;
      }
  
@@ -4213,7 +4329,7 @@ index c0608de..abc794c 100644
      std::string output_format = body.value("output_format", "png");
      int output_compression    = body.value("output_compression", 100);
      if (!assign_output_options(request, output_format, output_compression, true, error_message)) {
-@@ -411,6 +463,7 @@ static bool parse_img_gen_request(const json& body,
+@@ -411,6 +466,7 @@ static bool parse_img_gen_request(const json& body,
      request.preview_mode     = body.value("preview", std::string("none"));
      request.preview_interval = body.value("preview_interval", 1);
      // Intentionally disable prompt-embedded LoRA tag parsing for server APIs.
@@ -4221,7 +4337,7 @@ index c0608de..abc794c 100644
      if (!request.gen_params.resolve_and_validate(IMG_GEN, "", runtime.ctx_params->hires_upscalers_dir, true)) {
          error_message = "invalid generation parameters";
          return false;
-@@ -422,7 +475,15 @@ static bool parse_vid_gen_request(const json& body,
+@@ -422,7 +478,15 @@ static bool parse_vid_gen_request(const json& body,
                                    ServerRuntime& runtime,
                                    VidGenJobRequest& request,
                                    std::string& error_message) {
@@ -4238,7 +4354,7 @@ index c0608de..abc794c 100644
  
      refresh_lora_cache(runtime);
      if (!request.gen_params.from_json_str(body.dump(), [&](const std::string& path) {
-@@ -455,6 +516,7 @@ static bool parse_vid_gen_request(const json& body,
+@@ -455,6 +519,7 @@ static bool parse_vid_gen_request(const json& body,
      request.preview_mode     = body.value("preview", std::string("none"));
      request.preview_interval = body.value("preview_interval", 1);
      // Intentionally disable prompt-embedded LoRA tag parsing for server APIs.
@@ -4246,7 +4362,7 @@ index c0608de..abc794c 100644
      if (!request.gen_params.resolve_and_validate(VID_GEN, "", runtime.ctx_params->hires_upscalers_dir, true)) {
          error_message = "invalid generation parameters";
          return false;
-@@ -539,6 +601,27 @@ static void submit_generation_job(ServerRuntime& runtime, const httplib::Request
+@@ -539,6 +604,27 @@ static void submit_generation_job(ServerRuntime& runtime, const httplib::Request
              res.set_content(json({{"error", error_message}}).dump(), "application/json");
              return;
          }
@@ -4274,7 +4390,7 @@ index c0608de..abc794c 100644
          if (model_lock.owns_lock()) {
              job->model_revision = runtime.models->revision;
              job->request_body   = std::move(body);
-@@ -559,6 +642,7 @@ static void submit_generation_job(ServerRuntime& runtime, const httplib::Request
+@@ -559,6 +645,7 @@ static void submit_generation_job(ServerRuntime& runtime, const httplib::Request
              manager.queue.push_back(job->id);
          }
          manager.cv.notify_one();
@@ -4282,7 +4398,7 @@ index c0608de..abc794c 100644
  
          json out;
          out["id"]       = job->id;
-@@ -577,6 +661,98 @@ static void submit_generation_job(ServerRuntime& runtime, const httplib::Request
+@@ -577,6 +664,98 @@ static void submit_generation_job(ServerRuntime& runtime, const httplib::Request
      }
  }
  
@@ -4381,7 +4497,7 @@ index c0608de..abc794c 100644
  void register_sdcpp_api_endpoints(httplib::Server& svr, ServerRuntime& rt) {
      ServerRuntime* runtime = &rt;
      RuntimeRoutes routes(svr, rt);
-@@ -594,6 +770,301 @@ void register_sdcpp_api_endpoints(httplib::Server& svr, ServerRuntime& rt) {
+@@ -594,6 +773,301 @@ void register_sdcpp_api_endpoints(httplib::Server& svr, ServerRuntime& rt) {
          submit_generation_job(*runtime, req, res, VID_GEN);
      });
  
@@ -4914,7 +5030,7 @@ index 7823261..a31fb92 100644
 +    return params;
 +}
 diff --git a/examples/server/runtime.h b/examples/server/runtime.h
-index b6d75a9..6b5bb39 100644
+index b6d75a9..d0f1639 100644
 --- a/examples/server/runtime.h
 +++ b/examples/server/runtime.h
 @@ -43,6 +43,7 @@ struct SDSvrParams {
@@ -4980,16 +5096,38 @@ index b6d75a9..6b5bb39 100644
  struct ServerADetailerPass {
      std::string prompt;
      std::string negative_prompt;
-@@ -108,6 +150,8 @@ struct ImgGenJobRequest {
+@@ -108,8 +150,28 @@ struct ImgGenJobRequest {
      int preview_interval      = 1;
      bool adetailer_enabled    = true;
      std::vector<ServerADetailerPass> adetailer_passes;
+-
+-    SDOptPtr to_image_opt() { return gen_params.to_image_opt(); }
 +    bool temporary            = false;  // PS5SD: saved as tmp_<name>, not in the gallery's list
 +    PromptTemplate prompt_template;     // PS5SD: "template" and "negative_template", kept in the saved parameters
- 
-     SDOptPtr to_image_opt() { return gen_params.to_image_opt(); }
++
++    SDOptPtr to_image_opt() {
++        gen_params.adetailer = adetailer_enabled;
++        // PS5SD: the SDAPI ADetailer script's passes (routes_sdapi); the first pass sets the prompts,
++        // size and strength of the one pass the generation program runs.
++        if (adetailer_enabled && !adetailer_passes.empty()) {
++            const auto& pass = adetailer_passes.front();
++            if (!pass.prompt.empty())
++                gen_params.ad_prompt = pass.prompt;
++            if (!pass.negative_prompt.empty())
++                gen_params.ad_negative_prompt = pass.negative_prompt;
++            if (pass.width)
++                gen_params.extra_ad_args = "inpaint_width=" + std::to_string(*pass.width) + (gen_params.extra_ad_args.empty() ? "" : "," + gen_params.extra_ad_args);
++            if (pass.height)
++                gen_params.extra_ad_args = "inpaint_height=" + std::to_string(*pass.height) + (gen_params.extra_ad_args.empty() ? "" : "," + gen_params.extra_ad_args);
++            if (pass.strength)
++                gen_params.extra_ad_args = "denoising_strength=" + std::to_string(*pass.strength) + (gen_params.extra_ad_args.empty() ? "" : "," + gen_params.extra_ad_args);
++        }
++        return gen_params.to_image_opt();
++    }
  };
-@@ -138,6 +182,8 @@ struct VidGenJobRequest {
+ 
+ class PromptImageCallbackGuard {
+@@ -138,6 +200,8 @@ struct VidGenJobRequest {
      int output_compression    = 100;
      std::string preview_mode  = "none";
      int preview_interval      = 1;
@@ -6047,6 +6185,318 @@ index 201ba66..cc683de 100644
 +        result->text = nullptr;
 +    }
 +}
+diff --git a/src/api/generation_hires.cpp b/src/api/generation_hires.cpp
+index 7c11b21..5fd6d72 100644
+--- a/src/api/generation_hires.cpp
++++ b/src/api/generation_hires.cpp
+@@ -57,7 +57,10 @@ namespace sd::api {
+                                {"hires_scheduler_steps", scheduler_steps},
+                                {"hires_mode", found->second},
+                                {"hires_antialias", mode == "latent_antialiased" || mode == "latent_bicubic_antialiased"},
+-                               {"hires_vae_scale", scale}});
++                               {"hires_vae_scale", scale},
++                               // PS5SD: the hires record of the generation metadata (the infotext/JSON)
++                               {"hires_denoising_strength", hires.denoising_strength},
++                               {"hires_upscaler", mode}});
+         if (hires.custom_sigmas_count)
+             request.values["hires_custom_sigmas"] = std::vector<float>(hires.custom_sigmas, hires.custom_sigmas + hires.custom_sigmas_count);
+         if (model) {
+diff --git a/src/api/generation_metadata.cpp b/src/api/generation_metadata.cpp
+index a183846..0581ac3 100644
+--- a/src/api/generation_metadata.cpp
++++ b/src/api/generation_metadata.cpp
+@@ -146,11 +146,8 @@ namespace sd::api {
+             }
+             if (calls["sample"].empty() && calls["sefi::sample"].empty())
+                 return JSON::object();
+-            for (const auto& shape : calls["latent_shape"])
+-                if (argument(*shape, "frames"))
+-                    return JSON::object();
+             auto info = JSON::object();
+-            for (const auto* key : {"prompt", "negative_prompt", "seed", "width", "height", "steps", "cfg_scale", "method", "scheduler", "eta", "strength", "clip_skip", "model_path", "vae_path"}) {
++            for (const auto* key : {"prompt", "negative_prompt", "seed", "width", "height", "steps", "cfg_scale", "method", "scheduler", "eta", "strength", "clip_skip", "model_path", "vae_path", "frames", "fps"}) {
+                 if (bindings.count(key)) {
+                     auto value = constant(bindings.at(key), bindings);
+                     if (!value.is_null())
+@@ -177,16 +174,33 @@ namespace sd::api {
+             select(calls["load_unet"], "path", 0, "model_path");
+             select(calls["load_vae"], "path", 0, "vae_path");
+             select(calls["cfg"], "scale", 2, "cfg_scale");
+-            select(calls["make_sigmas"], "steps", SIZE_MAX, "steps");
++            // PS5SD: a hires pass adds a second make_sigmas (its own steps); the main request's
++            // steps are the "steps" value, so only take the schedule's steps when there is one.
++            if (calls["make_sigmas"].size() == 1)
++                select(calls["make_sigmas"], "steps", SIZE_MAX, "steps");
+             select(calls["make_sigmas"], "scheduler", SIZE_MAX, "scheduler");
+-            const auto samples = calls["sample"].size() + calls["sefi::sample"].size();
+-            if (samples == 1) {
+-                auto& sample = calls["sample"].empty() ? calls["sefi::sample"] : calls["sample"];
+-                select(sample, "method", SIZE_MAX, "method");
+-                select(sample, "eta", SIZE_MAX, "eta");
+-            } else {
+-                for (const auto* key : {"steps", "method", "eta", "scheduler", "strength"})
+-                    info.erase(key);
++            // The main pass is the first sample of the program (a hires pass adds a second one):
++            // take its method/eta, even when both passes exist (they share both anyway).
++            {
++                const auto& sample_calls = calls["sample"].empty() ? calls["sefi::sample"] : calls["sample"];
++                if (!sample_calls.empty()) {
++                    const std::vector<Expression> main_pass{sample_calls.front()};
++                    select(main_pass, "method", SIZE_MAX, "method");
++                    select(main_pass, "eta", SIZE_MAX, "eta");
++                }
++            }
++            // PS5SD: the hires pass parameters (the new engine stores them as var bindings; the old
++            // generation info had a "hires" object that the web UI and gallery read).
++            if (bindings.count("hires_target_width") && bindings.count("hires_target_height")) {
++                JSON hires = {{"enabled", true}};
++                for (const auto& [source, name] : {std::pair{"hires_target_width", "target_width"}, {"hires_target_height", "target_height"}, {"hires_steps", "steps"}, {"hires_denoising_strength", "denoising_strength"}, {"hires_upscaler", "upscaler"}}) {
++                    if (!bindings.count(source))
++                        continue;
++                    auto value = constant(bindings.at(source), bindings);
++                    if (!value.is_null())
++                        hires[name] = std::move(value);
++                }
++                info["hires"] = std::move(hires);
+             }
+             LoRAMetadata loras;
+             if (calls.count("apply_lora") || calls.count("apply_loras"))
+@@ -226,9 +240,24 @@ namespace sd::api {
+                 }
+             if (info.contains("width") && info.contains("height"))
+                 field("Size", info.at("width").dump() + "x" + info.at("height").dump());
++            if (info.contains("frames"))
++                field("Frames", info.at("frames"));
++            if (info.contains("fps"))
++                field("FPS", info.at("fps"));
+             for (const auto& [key, label] : std::map<std::string, std::string>{{"model_path", "Model"}, {"vae_path", "VAE"}})
+                 if (info.contains(key))
+                     field(label, filename(info.at(key)));
++            if (info.contains("hires") && info.at("hires").value("enabled", false)) {
++                const auto& hires = info.at("hires");
++                if (hires.contains("target_width") && hires.contains("target_height"))
++                    field("Hires resize", hires.at("target_width").dump() + "x" + hires.at("target_height").dump());
++                if (hires.contains("steps"))
++                    field("Hires steps", hires.at("steps"));
++                if (hires.contains("denoising_strength"))
++                    field("Denoising strength", hires.at("denoising_strength"));
++                if (hires.contains("upscaler"))
++                    field("Hires upscaler", hires.at("upscaler"));
++            }
+             if (info.value("clip_skip", 0) > 0)
+                 field("Clip skip", info.at("clip_skip"));
+             field("Version", "stable-diffusion.cpp");
+diff --git a/src/api/generation_program.cpp b/src/api/generation_program.cpp
+index cd5cff7..28c69cc 100644
+--- a/src/api/generation_program.cpp
++++ b/src/api/generation_program.cpp
+@@ -343,6 +343,31 @@ namespace sd::api {
+             prepare_video_program(request);
+         else
+             prepare_image_program(request);
++        // PS5SD: the automatic ADetailer pass of the old server (the web UI's Fix faces box). The
++        // pass lives in the image programs (image_adetailer.dgl) and reuses the loaded model, so
++        // it needs no second model load; the options come from ADetailerConfig (adetailer.*).
++        request.flags["adetailer"] = false;
++        if (!video) {
++            const auto& ad = image.adetailer;
++            const auto& entry = fields.at("entry");
++            const bool allowed = entry == "image" || entry == "image_edit" || entry == "image_inpaint";
++            if (ad.enabled && ad.model_path != nullptr && ad.model_path[0] != '\0' && allowed) {
++                request.flags["adetailer"]       = true;
++                values["ad_model_path"]          = text(ad.model_path);
++                values["ad_prompt"]              = text(ad.prompt);
++                values["ad_negative_prompt"]     = text(ad.negative_prompt);
++                values["ad_width"]               = ad.width;
++                values["ad_height"]              = ad.height;
++                values["ad_strength"]            = ad.strength;
++                values["ad_steps"]               = ad.steps > 0 ? ad.steps : values.at("steps").get<int>();
++                values["ad_cfg"]                 = ad.cfg_scale >= 0.f ? ad.cfg_scale : image.sample_params.guidance.txt_cfg;
++                values["ad_clip_skip"]           = image.clip_skip;
++                values["ad_padding"]             = ad.padding;
++                values["ad_mask_blur"]           = ad.mask_blur;
++                values["ad_confidence"]          = ad.confidence;
++                values["ad_top_k"]               = ad.top_k;
++            }
++        }
+         prepare_prompt_images(request);
+         if (sd_version_is_sensenova_u1(definition.version)) {
+             const auto input = sd::parse_prompt_input(values.at("negative_prompt").get<std::string>(), true);
+diff --git a/src/api/options.cpp b/src/api/options.cpp
+index 15481c6..74c16b7 100644
+--- a/src/api/options.cpp
++++ b/src/api/options.cpp
+@@ -371,6 +371,7 @@ static void add_generation_specs(std::vector<ParamSpec>& specs) {
+     using namespace sd::api;
+     ParamGroup img(specs, Image, [](sd::OptConfig& config) { return std::tie(config.image); });
+     ParamGroup vid(specs, Video, [](sd::OptConfig& config) { return std::tie(config.video); });
++    ParamGroup ad(specs, Image, [](sd::OptConfig& config) { return std::tie(config.image.adetailer); });
+ 
+     img.integer("batch_count", &sd::ImageConfig::batch_count, 1, INT32_MAX);
+     img.image("control_image", &sd::ImageConfig::control_image);
+@@ -379,6 +380,21 @@ static void add_generation_specs(std::vector<ParamSpec>& specs) {
+     img.image("mask_image", &sd::ImageConfig::mask_image);
+     img.integer("qwen_image_layers", &sd::ImageConfig::qwen_image_layers, 0, INT32_MAX);
+ 
++    // PS5SD: the automatic ADetailer pass of the old server (the web UI's Fix faces box).
++    ad.boolean("adetailer.enabled", &sd::ADetailerConfig::enabled);
++    ad.string("adetailer.model_path", &sd::ADetailerConfig::model_path);
++    ad.string("adetailer.prompt", &sd::ADetailerConfig::prompt);
++    ad.string("adetailer.negative_prompt", &sd::ADetailerConfig::negative_prompt);
++    ad.integer("adetailer.width", &sd::ADetailerConfig::width, 64, 16384);
++    ad.integer("adetailer.height", &sd::ADetailerConfig::height, 64, 16384);
++    ad.number("adetailer.strength", &sd::ADetailerConfig::strength, 0.0001, 1);
++    ad.integer("adetailer.steps", &sd::ADetailerConfig::steps, 0, 10000);
++    ad.number("adetailer.cfg_scale", &sd::ADetailerConfig::cfg_scale, 0, 100000);
++    ad.integer("adetailer.padding", &sd::ADetailerConfig::padding, 0, 16384);
++    ad.integer("adetailer.mask_blur", &sd::ADetailerConfig::mask_blur, 0, 1024);
++    ad.number("adetailer.confidence", &sd::ADetailerConfig::confidence, 0, 1);
++    ad.integer("adetailer.top_k", &sd::ADetailerConfig::top_k, 0, INT32_MAX);
++
+     vid.frames("control_frames", &sd::VideoConfig::control_frames, &sd::VideoConfig::control_frames_size);
+     vid.image("end_image", &sd::VideoConfig::end_image);
+     vid.number("moe_boundary", &sd::VideoConfig::moe_boundary, 0, 1);
+diff --git a/src/api/templates/image.dgl b/src/api/templates/image.dgl
+index 06b50c4..29e66aa 100644
+--- a/src/api/templates/image.dgl
++++ b/src/api/templates/image.dgl
+@@ -86,5 +86,8 @@ fn main({{inputs}}) {
+ {% include "image_hires" %}
+ {% endif %}
+     image = vae_decode(vae, {{to_vae}}(vae, {{result_latent}}){{vae_run_options}})
++{% if flags.adetailer %}
++{% include "image_adetailer" %}
++{% endif %}
+     return {image = image, latent = {{result_latent}}}
+ }
+diff --git a/src/api/templates/image_adetailer.dgl b/src/api/templates/image_adetailer.dgl
+new file mode 100644
+index 0000000..51069d5
+--- /dev/null
++++ b/src/api/templates/image_adetailer.dgl
+@@ -0,0 +1,13 @@
++# PS5SD: the automatic ADetailer pass of the old server (the web UI's Fix faces box): the YOLOv8
++# detector (ad_model_path, --ad-model) finds faces in the finished image and each one is redrawn
++# at ad_width x ad_height with an inpaint pass of its crop (strength ad_strength). The models are
++# the ones the program already loaded; no second model load.
++    detector = load_detector(ad_model_path)
++    ad_detections = detections::detect(detector, image, confidence = ad_confidence)
++    ad_selected = detections::filter(image, ad_detections, top_k = ad_top_k)
++    ad_masks = map(detections::box_masks(image, ad_selected), process = adetailer_dilate)
++    ad_regions = regions::plan_mask_crops(ad_masks, aspect = [ad_width, ad_height], padding = ad_padding)
++    image = fold(ad_regions, image, process = adetailer_refine_region, model = model, text = text, vae = vae,
++                 prompt = ad_prompt, negative_prompt = ad_negative_prompt, seed = seed, width = ad_width,
++                 height = ad_height, strength = ad_strength, steps = ad_steps, cfg = ad_cfg, method = method,
++                 scheduler = scheduler, eta = eta, blur = ad_mask_blur, clip_skip = ad_clip_skip, rng_type = rng_type)
+diff --git a/src/api/templates/image_edit.dgl b/src/api/templates/image_edit.dgl
+index d7b893f..dd70686 100644
+--- a/src/api/templates/image_edit.dgl
++++ b/src/api/templates/image_edit.dgl
+@@ -109,5 +109,8 @@ fn main({{inputs}}) {
+ {% include "image_hires" %}
+ {% endif %}
+     image = vae_decode(vae, {{to_vae}}(vae, {{result_latent}}){{vae_run_options}})
++{% if flags.adetailer %}
++{% include "image_adetailer" %}
++{% endif %}
+     return {image = image, latent = {{result_latent}}}
+ }
+diff --git a/src/api/templates/image_helpers.dgl b/src/api/templates/image_helpers.dgl
+index d382901..fc326c6 100644
+--- a/src/api/templates/image_helpers.dgl
++++ b/src/api/templates/image_helpers.dgl
+@@ -78,3 +78,78 @@ fn h3_image_reference_noise(latent, seed) {
+     return tensor::lerp(latent, noise, 0.001)
+ }
+ {% endif %}
++
++{% if flags.adetailer %}
++// PS5SD: helpers of the automatic ADetailer pass (image_adetailer.dgl): a YOLOv8 detector finds
++// faces and each face crop gets an inpaint pass (as the DGL adetailer templates do), blended
++// back with a feathered mask.
++fn adetailer_dilate(mask) {
++    return tensor::max_pool2d(mask, kernel = [4, 4], axes = [1, 2], padding_before = [2, 2], padding_after = [1, 1], pad_value = 0)
++}
++
++fn adetailer_latent_mask(mask, like) {
++    shape = tensor::shape(like)
++    w = shape[0]
++    h = shape[1]
++    batch = shape[3]
++    resized = tensor::interpolate(image::to_f32(mask), size = [w, h], mode = "nearest")
++    return tensor::broadcast_to(resized, [w, h, 1, batch])
++}
++
++fn adetailer_slice_sigmas(sigmas, strength) {
++    count = tensor::numel(sigmas) - 1
++    retained = math::min(math::floor(count * strength) + 1, count)
++    return sigmas[count - retained:]
++}
++
++fn adetailer_inpaint_patch(image, mask, model, text, vae, prompt, negative_prompt, seed, width, height, strength, steps, cfg, method, scheduler, eta, clip_skip, rng_type) {
++    pixels = image::to_f32(image)
++    encode_rng = make_rng(rng_type, seed = seed)
++    base = {{from_vae}}(vae, vae_encode(vae, pixels, rng = encode_rng{{vae_run_options}}))
++    latent_region = adetailer_latent_mask(mask, like = base)
++    rng = make_rng(rng_type, seed = seed)
++    pos = predictor(model, encode_prompt(text, prompt, width = width, height = height, clip_skip = clip_skip), prediction = "auto")
++{% if flags.encode_negative %}
++    neg = predictor(model, encode_prompt(text, negative_prompt, width = width, height = height, clip_skip = clip_skip), prediction = "auto")
++{% else %}
++    neg = pos
++{% endif %}
++    guided = {{guidance_function}}(pos, neg, scale = cfg{{guidance_options}})
++    sigmas = adetailer_slice_sigmas(make_sigmas(guided, latent = base, steps = steps, scheduler = scheduler{{schedule_options}}), strength)
++    start = add_noise(guided, base, tensor::randn_like(base, rng = rng), sigma = sigmas[0])
++    denoise_mask = tensor::max_pool2d(latent_region, kernel = [3, 3], padding_before = [1, 1])
++    latent = sample(start, sigmas, predict = guided, method = method, base = base, denoise_mask = denoise_mask, rng = rng, eta = eta)
++    return vae_decode(vae, {{to_vae}}(vae, latent){{vae_run_options}})
++}
++
++fn adetailer_paste_region(canvas, patch, feather, origin, extent) {
++    background = tensor::crop(canvas, axes = [1, 2], start = origin, size = extent)
++    foreground = tensor::interpolate(patch, size = extent, axes = [1, 2], mode = "bilinear")
++    mask = tensor::crop(feather, axes = [1, 2], start = origin, size = extent)
++    weight = tensor::affine(tensor::cast(mask, "f32"), scale = 0.00392156862745098)
++    blended = tensor::lerp(background, foreground, weight)
++    y = origin[1]
++    rows = tensor::crop(canvas, axes = [2], start = [y], size = [extent[1]])
++    band = tensor::replace_slice(rows, blended, axis = 1, start = origin[0])
++    return tensor::replace_slice(canvas, band, axis = 2, start = y)
++}
++
++fn adetailer_refine_region(canvas, region, model, text, vae, prompt, negative_prompt, seed, width, height, strength, steps, cfg, method, scheduler, eta, blur, clip_skip, rng_type) {
++    origin = region.box[:2]
++    extent = region.box[2:4]
++    channels = tensor::shape(canvas)[0]
++    last = channels - 1
++    rgb = tensor::index_select(canvas, axis = 0, indices = [0, math::min(1, last), math::min(2, last)])
++    image_crop = tensor::crop(rgb, axes = [1, 2], start = origin, size = extent)
++    mask_crop = tensor::crop(region.mask, axes = [1, 2], start = origin, size = extent)
++    image = tensor::interpolate(image_crop, size = [width, height], axes = [1, 2], mode = "bilinear")
++    mask = tensor::interpolate(mask_crop, size = [width, height], axes = [1, 2], mode = "nearest_exact")
++    region_seed = seed + region.index
++    patch = adetailer_inpaint_patch(image, mask, model, text, vae, prompt, negative_prompt, region_seed, width, height, strength, steps, cfg, method, scheduler, eta, clip_skip, rng_type)
++    radius = math::ceil(blur * 2.5)
++    feather = tensor::gaussian_blur(region.mask, sigma = blur, radius = radius, axes = [1, 2])
++    refined = adetailer_paste_region(rgb, patch, feather, origin, extent)
++    alpha = canvas[math::min(3, channels):]
++    return tensor::concat([refined, alpha], axis = 0)
++}
++{% endif %}
+diff --git a/src/api/templates/image_inpaint.dgl b/src/api/templates/image_inpaint.dgl
+index 8f95689..62ad223 100644
+--- a/src/api/templates/image_inpaint.dgl
++++ b/src/api/templates/image_inpaint.dgl
+@@ -151,5 +151,8 @@ fn main({{inputs}}) {
+ {% include "image_hires" %}
+ {% endif %}
+     image = vae_decode(vae, {{to_vae}}(vae, {{result_latent}}){{vae_run_options}})
++{% if flags.adetailer %}
++{% include "image_adetailer" %}
++{% endif %}
+     return {image = image, latent = {{result_latent}}}
+ }
 diff --git a/src/conditioning/llm_conditioner.cpp b/src/conditioning/llm_conditioner.cpp
 index 8c5bf66..c89e663 100644
 --- a/src/conditioning/llm_conditioner.cpp
@@ -6101,6 +6551,43 @@ index 68c09a7..ae7afc1 100644
      std::shared_ptr<Conditioner> make_fibo2_conditioner(ggml_backend_t backend,
                                                          const String2TensorStorage& weights,
                                                          std::shared_ptr<DeviceResidencyManager> weight_manager,
+diff --git a/src/config.h b/src/config.h
+index 3842d36..5055405 100644
+--- a/src/config.h
++++ b/src/config.h
+@@ -144,6 +144,24 @@ namespace sd {
+         int custom_sigmas_count{};
+     };
+ 
++    // PS5SD: automatic ADetailer pass (YOLOv8 faces, a crop inpaint pass for each one), as the
++    // old server ran with --ad-model; the new engine keeps it as a DGL script only.
++    struct ADetailerConfig {
++        bool enabled{};
++        const char* model_path{};
++        const char* prompt{};           // already resolved: empty ad_prompt inherits the main one, [PROMPT] replaced
++        const char* negative_prompt{};  // same, as the old server resolved them before the pass
++        int width         = 512;
++        int height        = 512;
++        float strength    = 0.4f;
++        int steps         = 0;     // 0: the main request's steps
++        float cfg_scale   = -1.f;  // < 0: the main request's cfg
++        int padding       = 32;
++        int mask_blur     = 4;
++        float confidence  = 0.3f;
++        int top_k         = 0;  // 0: every detection
++    };
++
+     struct ImageConfig {
+         const sd_lora_t* loras{};
+         uint32_t lora_count{};
+@@ -165,6 +183,7 @@ namespace sd {
+         sd::TilingConfig vae_tiling_params{};
+         sd::CacheConfig cache{};
+         HiresConfig hires{};
++        ADetailerConfig adetailer{};
+         int qwen_image_layers{};
+         bool circular_x{};
+         bool circular_y{};
 diff --git a/src/core/execution_engine.cpp b/src/core/execution_engine.cpp
 index 65c9696..12cfd4d 100644
 --- a/src/core/execution_engine.cpp
