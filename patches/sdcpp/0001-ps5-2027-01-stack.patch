@@ -3138,10 +3138,16 @@ index 0000000..e9808ce
 +// switches). True when it did; false leaves the route to its own handler.
 +bool app_compat_route(const char* name, const httplib::Request& req, httplib::Response& res);
 diff --git a/examples/server/main.cpp b/examples/server/main.cpp
-index 040adbe..62f8222 100644
+index 040adbe..bbe383b 100644
 --- a/examples/server/main.cpp
 +++ b/examples/server/main.cpp
-@@ -25,9 +25,19 @@
+@@ -1,4 +1,5 @@
+ #include <atomic>
++#include <condition_variable>
+ #include <cstdlib>
+ #include <filesystem>
+ #include <iostream>
+@@ -25,9 +26,19 @@
  #include "common/resource_owners.hpp"
  #include "model_catalog.h"
  #include "routes.h"
@@ -3163,7 +3169,7 @@ index 040adbe..62f8222 100644
  #include "frontend/dist/gen_index_html.h"
  #endif
  
-@@ -236,11 +246,13 @@ static void print_usage(const char* argv0, const std::vector<ArgOptions>& option
+@@ -236,11 +247,13 @@ static void print_usage(const char* argv0, const std::vector<ArgOptions>& option
      options_list[2].print();
  }
  
@@ -3182,7 +3188,7 @@ index 040adbe..62f8222 100644
      std::vector<ArgOptions> options_vec = {
          svr_params.get_options(),
          ctx_params.get_options(),
-@@ -250,14 +262,14 @@ static void parse_args(int argc,
+@@ -250,14 +263,14 @@ static void parse_args(int argc,
  
      if (!parse_options(argc, argv, options_vec)) {
          print_usage(argv[0], options_vec);
@@ -3199,7 +3205,7 @@ index 040adbe..62f8222 100644
      }
  
      if (!svr_params.resolve_and_validate() ||
-@@ -266,16 +278,26 @@ static void parse_args(int argc,
+@@ -266,27 +279,69 @@ static void parse_args(int argc,
                                                   ctx_params.lora_model_dir,
                                                   ctx_params.hires_upscalers_dir)) {
          print_usage(argv[0], options_vec);
@@ -3223,12 +3229,37 @@ index 040adbe..62f8222 100644
 +static SDHttpServer* g_serving = nullptr;
 +// PS5SD: the serving runtime, for sd_server_load() and sd_server_jobs_pending().
 +static ServerRuntime* g_serving_runtime = nullptr;
++// PS5SD: sd_server_load() waits for the server to be serving: the app starts the
++// server thread and asks for the model right away. g_serving_ended is set when
++// sd_server() returns (a load asked for from then on returns at once).
++static std::condition_variable g_serving_cv;
++static bool g_serving_ended = false;
++
++namespace {
++    struct ServingEndGuard {
++        ~ServingEndGuard() {
++            {
++                std::lock_guard<std::mutex> lock(g_serving_mutex);
++                g_serving_ended = true;
++            }
++            g_serving_cv.notify_all();
++        }
++    };
++}  // namespace
 +
 +extern "C" int sd_server(int argc, const char** argv) {
      if (argc > 1 && std::string(argv[1]) == "--version") {
          std::cout << version_string() << "\n";
          return EXIT_SUCCESS;
-@@ -286,7 +308,17 @@ int main(int argc, const char** argv) {
+     }
++    ServingEndGuard serving_end;
++    {
++        std::lock_guard<std::mutex> lock(g_serving_mutex);
++        g_serving_ended = false;
++    }
+     SDSvrParams svr_params;
+     SDContextParams ctx_params;
+     // Preserve the CLI default while disabling cwd scans for sd-server.
      ctx_params.lora_model_dir.clear();
      SDGenerationParams default_gen_params;
  
@@ -3247,7 +3278,7 @@ index 040adbe..62f8222 100644
      const LogCallbackRegistration log_callback(sd_log_cb, &svr_params);
  
      LOG_VERBOSE("version: %s", version_string().c_str());
-@@ -301,18 +333,25 @@ int main(int argc, const char** argv) {
+@@ -301,18 +356,25 @@ int main(int argc, const char** argv) {
      ctx_params.rpc_servers.reset();
  
      SDOptPtr sd_ctx_params = ctx_params.to_context_opt();
@@ -3273,7 +3304,7 @@ index 040adbe..62f8222 100644
  
      std::mutex sd_ctx_mutex;
  
-@@ -358,18 +397,24 @@ int main(int argc, const char** argv) {
+@@ -358,18 +420,24 @@ int main(int argc, const char** argv) {
          LOG_ERROR("model catalog initialization failed: %s", e.what());
          return 1;
      }
@@ -3299,7 +3330,7 @@ index 040adbe..62f8222 100644
      register_index_endpoints(svr, svr_params, index_html);
      register_media_view_endpoint(svr, svr_params.media_view, models.file_access.output);
      register_openai_api_endpoints(svr, runtime);
-@@ -377,6 +422,9 @@ int main(int argc, const char** argv) {
+@@ -377,6 +445,9 @@ int main(int argc, const char** argv) {
      register_sdcpp_api_endpoints(svr, runtime);
      register_dgl_endpoints(svr, runtime);
      register_model_endpoints(svr, runtime);
@@ -3309,7 +3340,7 @@ index 040adbe..62f8222 100644
  
      const bool unix_socket      = is_unix_socket_path(svr_params.listen_ip);
      const std::string bind_host = unix_socket ? unix_socket_bind_path(svr_params.listen_ip) : svr_params.listen_ip;
-@@ -394,10 +442,17 @@ int main(int argc, const char** argv) {
+@@ -394,10 +465,18 @@ int main(int argc, const char** argv) {
      if (unix_socket) {
          begin_unix_socket_cleanup();
      }
@@ -3324,10 +3355,11 @@ index 040adbe..62f8222 100644
 +        g_serving         = &svr;
 +        g_serving_runtime = &runtime;
 +    }
++    g_serving_cv.notify_all();
      if (bound) {
          if (unix_socket && !socket_cleanup) {
              LOG_WARN("cannot track %s, it will not be removed on exit", bind_host.c_str());
-@@ -412,6 +467,11 @@ int main(int argc, const char** argv) {
+@@ -412,6 +491,11 @@ int main(int argc, const char** argv) {
          LOG_ERROR("failed to listen on: %s", listen_address.c_str());
          exit_code = 1;
      }
@@ -3339,7 +3371,7 @@ index 040adbe..62f8222 100644
  
      {
          std::lock_guard<std::mutex> lock(async_job_manager.mutex);
-@@ -426,3 +486,115 @@ int main(int argc, const char** argv) {
+@@ -426,3 +510,118 @@ int main(int argc, const char** argv) {
      download_worker.join();
      return exit_code;
  }
@@ -3367,7 +3399,10 @@ index 040adbe..62f8222 100644
 +    const bool standby = argc > 1 && std::string(argv[1]) == "--standby";
 +    ServerRuntime* runtime = nullptr;
 +    {
-+        std::lock_guard<std::mutex> lock(g_serving_mutex);
++        // The app starts the server thread and asks for the model right away: wait
++        // for it to serve (or to have ended).
++        std::unique_lock<std::mutex> lock(g_serving_mutex);
++        g_serving_cv.wait(lock, [] { return g_serving_runtime != nullptr || g_serving_ended; });
 +        runtime = g_serving_runtime;
 +    }
 +    if (runtime == nullptr) {
