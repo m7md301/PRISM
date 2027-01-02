@@ -4684,7 +4684,7 @@ index c0608de..abc794c 100644
          res.set_header("Cache-Control", "no-store");
          AsyncJobManager& manager = *runtime->async_job_manager;
 diff --git a/examples/server/runtime.cpp b/examples/server/runtime.cpp
-index 7823261..a31fb92 100644
+index dbc89ea..81e27d4 100644
 --- a/examples/server/runtime.cpp
 +++ b/examples/server/runtime.cpp
 @@ -80,10 +80,11 @@ bool validate_server_img_gen_request(const ServerRuntime& runtime,
@@ -4711,7 +4711,7 @@ index 7823261..a31fb92 100644
      };
  
      auto on_help_arg = [&](int, const char**, int, bool& valid) {
-@@ -406,7 +408,9 @@ void refresh_lora_cache(ServerRuntime& rt) {
+@@ -413,7 +415,9 @@ void refresh_lora_cache(ServerRuntime& rt) {
              try {
                  const auto paths = model_category_directories(root, "loras");
                  for (size_t i = 0; i < paths.size(); ++i) {
@@ -4722,16 +4722,16 @@ index 7823261..a31fb92 100644
                          LOG_WARN("LoRA directory escapes model directory: %s", paths[i].u8string().c_str());
                          continue;
                      }
-@@ -425,7 +429,7 @@ void refresh_lora_cache(ServerRuntime& rt) {
+@@ -433,7 +437,7 @@ void refresh_lora_cache(ServerRuntime& rt) {
                  continue;
              for (fs::recursive_directory_iterator it(directory.path), end; it != end; ++it) {
                  std::error_code ec;
 -                const auto canonical = fs::canonical(it->path(), ec);
 +                const auto canonical = model_canonical(it->path(), ec);
-                 if (ec || !model_path_inside(directory.path, canonical)) {
+                 if (ec || !model_path_inside(lora_dir.containment_root, canonical)) {
                      it.disable_recursion_pending();
                      LOG_WARN("skipping inaccessible LoRA or path outside LoRA directory: %s", it->path().u8string().c_str());
-@@ -467,7 +471,7 @@ std::string get_lora_full_path(ServerRuntime& rt, const std::string& path) {
+@@ -475,7 +479,7 @@ std::string get_lora_full_path(ServerRuntime& rt, const std::string& path) {
      if (it == rt.lora_cache->end())
          return "";
      std::error_code ec;
@@ -4740,7 +4740,7 @@ index 7823261..a31fb92 100644
      if (ec || !model_path_inside(it->root, canonical) || !fs::is_regular_file(canonical, ec) || ec)
          return "";
      return canonical.u8string();
-@@ -505,9 +509,7 @@ void refresh_upscaler_cache(ServerRuntime& rt) {
+@@ -513,9 +517,7 @@ void refresh_upscaler_cache(ServerRuntime& rt) {
  
                  UpscalerEntry upscaler_entry;
                  upscaler_entry.name = p.stem().u8string();
@@ -4751,7 +4751,7 @@ index 7823261..a31fb92 100644
                  upscaler_entry.path     = p.filename().u8string();
  
                  std::error_code size_ec;
-@@ -524,8 +526,9 @@ void refresh_upscaler_cache(ServerRuntime& rt) {
+@@ -532,8 +534,9 @@ void refresh_upscaler_cache(ServerRuntime& rt) {
                             cached.file_size == upscaler_entry.file_size &&
                             (!time_ec && cached.last_modified == upscaler_entry.last_modified);
                  });
@@ -4763,7 +4763,7 @@ index 7823261..a31fb92 100644
                  upscaler_entry.model_name    = "ESRGAN_" + std::to_string(upscaler_entry.scale) + "x";
  
                  new_cache.push_back(std::move(upscaler_entry));
-@@ -557,3 +560,149 @@ int64_t unix_timestamp_now_ms() {
+@@ -565,3 +568,149 @@ int64_t unix_timestamp_now_ms() {
                 std::chrono::system_clock::now().time_since_epoch())
          .count();
  }
@@ -6102,10 +6102,10 @@ index 68c09a7..ae7afc1 100644
                                                          const String2TensorStorage& weights,
                                                          std::shared_ptr<DeviceResidencyManager> weight_manager,
 diff --git a/src/core/execution_engine.cpp b/src/core/execution_engine.cpp
-index 65c9696..12cfd4d 100644
+index c5806d9..4184993 100644
 --- a/src/core/execution_engine.cpp
 +++ b/src/core/execution_engine.cpp
-@@ -38,6 +38,7 @@ namespace sd {
+@@ -40,6 +40,7 @@ namespace sd {
          Tensor<float> output_;
          std::string device_memory_error_;
          AllocStatus failure_ = AllocStatus::Failed;
@@ -6113,7 +6113,7 @@ index 65c9696..12cfd4d 100644
  
          using GraphCutPlan = ggml_graph_cut::Plan;
          void collect_shared_inputs(ggml_cgraph* graph, const GraphCutPlan& plan);
-@@ -92,7 +93,9 @@ namespace sd {
+@@ -94,7 +95,9 @@ namespace sd {
  
          ComputeResult run() {
              if (!execute_graph(task_.graph, task_.n_threads, task_.no_return, task_.read_outputs)) {
@@ -6124,7 +6124,7 @@ index 65c9696..12cfd4d 100644
              }
              return {GGML_STATUS_SUCCESS, std::move(output_), {}, AllocStatus::Success};
          }
-@@ -819,7 +822,7 @@ namespace sd {
+@@ -833,7 +836,7 @@ namespace sd {
          auto manager               = manager_;
          const bool can_segment     = session_.can_segment_graph() && !sd_backend_is_cpu(session_.backend_) &&
                                       cached_plan.valid && cached_plan.has_cuts && cached_plan.segments.size() > 1;
@@ -6133,7 +6133,7 @@ index 65c9696..12cfd4d 100644
          // Skip the whole-graph probe when the same layout still exceeds the budget.
          // A fit always needs a fresh measurement with the current tensor bindings.
          const bool use_hint = can_segment && !is_multi_device();
-@@ -997,10 +1000,15 @@ namespace sd {
+@@ -1015,10 +1018,15 @@ namespace sd {
                  }
                  return false;
              };
@@ -6150,7 +6150,7 @@ index 65c9696..12cfd4d 100644
              }
              ggml_context* segment_context = nullptr;
              auto segment_graph            = segmented
-@@ -1053,7 +1061,7 @@ namespace sd {
+@@ -1071,7 +1079,7 @@ namespace sd {
                  } else {
                      if (!active.finish()) {
                          last_compute_status_ = GGML_STATUS_FAILED;
@@ -6159,7 +6159,7 @@ index 65c9696..12cfd4d 100644
                      }
                      segment_progress.computed(index);
                      release_cuts(std::move(unused_cut_outputs));
-@@ -1062,7 +1070,7 @@ namespace sd {
+@@ -1080,7 +1088,7 @@ namespace sd {
              active.context = std::move(context);
              if (!session_.workspace_.prepare(measurement)) {
                  last_compute_status_ = GGML_STATUS_ALLOC_FAILED;
@@ -6168,7 +6168,7 @@ index 65c9696..12cfd4d 100644
              }
              // The extension plan takes its scratch from the pool only at dispatch.
              // Check it out before capacity checks count it as both idle and pending.
-@@ -1151,7 +1159,7 @@ namespace sd {
+@@ -1169,7 +1177,7 @@ namespace sd {
                  if (retry_or_record_failure(prepared)) {
                      continue;
                  }
@@ -6177,7 +6177,7 @@ index 65c9696..12cfd4d 100644
              }
              if (segment_progress.active() && index >= ready) {
                  ready = weights.ready_prefix(index + 1);
-@@ -1160,14 +1168,14 @@ namespace sd {
+@@ -1178,14 +1186,14 @@ namespace sd {
              // Preparing weights can execute LoRA graphs and reclaim an idle workspace.
              if (!session_.workspace_.prepare(measurement)) {
                  last_compute_status_ = GGML_STATUS_ALLOC_FAILED;
@@ -6194,7 +6194,7 @@ index 65c9696..12cfd4d 100644
              }
              // The retained scheduler size includes the previous plan's scratch. Even
              // an exact match can require arena growth, so let allocations trim the pool.
-@@ -1186,14 +1194,14 @@ namespace sd {
+@@ -1204,14 +1212,14 @@ namespace sd {
                  if (retry_or_record_failure(input_status)) {
                      continue;
                  }
@@ -6209,9 +6209,9 @@ index 65c9696..12cfd4d 100644
 -                return fail_segment("output cache allocation");
 +                return fail_before_run("output cache allocation");
              }
-             new_cache_bytes         = add_bytes(last ? 0 : session_.cut_cache_.estimate_output_bytes(graph, segment), session_.cache_.pending_bytes(segment_graph));
-             auto ensure_host_memory = [&](size_t bytes, bool require_available) {
-@@ -1217,7 +1225,7 @@ namespace sd {
+             new_cache_bytes       = add_bytes(last ? 0 : session_.cut_cache_.estimate_output_bytes(graph, segment), session_.cache_.pending_bytes(segment_graph));
+             const size_t required = measurement.buffers.front().bytes;
+@@ -1242,7 +1250,7 @@ namespace sd {
                  if (retry_or_record_failure(allocated)) {
                      continue;
                  }
@@ -6220,7 +6220,7 @@ index 65c9696..12cfd4d 100644
              }
              if (had_cached_scratch) {
                  checkout_scratch();
-@@ -1233,7 +1241,7 @@ namespace sd {
+@@ -1258,7 +1266,7 @@ namespace sd {
                  if (retry_or_record_failure(allocated_capacity)) {
                      continue;
                  }
@@ -6290,11 +6290,11 @@ index 7df2d5a..cf872d3 100644
          }
      } catch (const std::bad_alloc&) {
 diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
-index 88c3061..99dd21c 100644
+index 633e76d..92daf88 100644
 --- a/src/core/ggml_runner.h
 +++ b/src/core/ggml_runner.h
-@@ -98,6 +98,12 @@ struct GGMLRunnerContext {
-     std::map<std::pair<ggml_tensor*, int>, ggml_tensor*> int8_convrot_cache;
+@@ -100,6 +100,12 @@ struct GGMLRunnerContext {
+     ggml_tensor* last_f16_projection_input = nullptr;
      // Attention mask -> its F16 copy and block classes for the quantized attention kernels.
      std::map<std::pair<ggml_tensor*, int>, std::pair<ggml_tensor*, ggml_tensor*>> sage_mask_cache;
 +    // PS5SD: text generation's KV cache. When a prefix is set, Attention::forward
@@ -6343,10 +6343,10 @@ index 88260f9..551ded1 100644
      std::unordered_set<std::string> siblings;
      for (uint32_t cpu = 0; cpu < UINT32_MAX; ++cpu) {
 diff --git a/src/core/vulkan/bf16.cpp b/src/core/vulkan/bf16.cpp
-index defb5f8..b36b165 100644
+index 5331bf6..6955ab2 100644
 --- a/src/core/vulkan/bf16.cpp
 +++ b/src/core/vulkan/bf16.cpp
-@@ -109,31 +109,59 @@ namespace sd_vulkan_bf16 {
+@@ -111,35 +111,63 @@ namespace sd_vulkan_bf16 {
              create.sType            = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
              create.pApplicationInfo = &app;
              VkInstance instance;
@@ -6377,6 +6377,9 @@ index defb5f8..b36b165 100644
 -                    for (uint32_t i = 0; i < count; ++i) {
 -                        VkPhysicalDeviceShaderCoreProperties2AMD cores{};
 -                        cores.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_2_AMD;
+-                        VkPhysicalDeviceShaderSMBuiltinsPropertiesNV sm{};
+-                        sm.sType    = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_SM_BUILTINS_PROPERTIES_NV;
+-                        cores.pNext = &sm;
 -                        VkPhysicalDevicePCIBusInfoPropertiesEXT pci{};
 -                        pci.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT;
 -                        pci.pNext = &cores;
@@ -6384,11 +6387,12 @@ index defb5f8..b36b165 100644
 -                        info.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
 -                        info.pNext = &pci;
 -                        vkGetPhysicalDeviceProperties2(devices[i], &info);
--                        if (!cores.activeComputeUnitCount)
+-                        const auto units = cores.activeComputeUnitCount ? cores.activeComputeUnitCount : sm.shaderSMCount;
+-                        if (!units)
 -                            continue;
 -                        char id[16];
 -                        std::snprintf(id, sizeof(id), "%04x:%02x:%02x.%x", pci.pciDomain, pci.pciBus, pci.pciDevice, pci.pciFunction);
--                        result.emplace(id, cores.activeComputeUnitCount);
+-                        result.emplace(id, units);
 -                    }
 +                devices.resize(count);
 +                ok = vkEnumeratePhysicalDevices(instance, &count, devices.data()) == VK_SUCCESS;
@@ -6398,6 +6402,9 @@ index defb5f8..b36b165 100644
 +                for (uint32_t i = 0; i < count; ++i) {
 +                    VkPhysicalDeviceShaderCoreProperties2AMD cores{};
 +                    cores.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_2_AMD;
++                    VkPhysicalDeviceShaderSMBuiltinsPropertiesNV sm{};
++                    sm.sType    = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_SM_BUILTINS_PROPERTIES_NV;
++                    cores.pNext = &sm;
 +                    VkPhysicalDevicePCIBusInfoPropertiesEXT pci{};
 +                    pci.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT;
 +                    pci.pNext = &cores;
@@ -6409,11 +6416,12 @@ index defb5f8..b36b165 100644
 +#else
 +                    vkGetPhysicalDeviceProperties2(devices[i], &info);
 +#endif
-+                    if (!cores.activeComputeUnitCount)
++                    const auto units = cores.activeComputeUnitCount ? cores.activeComputeUnitCount : sm.shaderSMCount;
++                    if (!units)
 +                        continue;
 +                    char id[16];
 +                    std::snprintf(id, sizeof(id), "%04x:%02x:%02x.%x", pci.pciDomain, pci.pciBus, pci.pciDevice, pci.pciFunction);
-+                    result.emplace(id, cores.activeComputeUnitCount);
++                    result.emplace(id, units);
                  }
              }
 +#if defined(__PROSPERO__)
@@ -7886,7 +7894,7 @@ index 9d9aed5..32ed715 100644
          // so it needs the embedding lookup on its own.
          sd::Tensor<float> compute_input_embeds(const int n_threads,
 diff --git a/src/model_loader.cpp b/src/model_loader.cpp
-index c5d2486..f2e26d9 100644
+index 0522f43..47a531a 100644
 --- a/src/model_loader.cpp
 +++ b/src/model_loader.cpp
 @@ -8,6 +8,7 @@
@@ -7897,7 +7905,7 @@ index c5d2486..f2e26d9 100644
  #include <regex>
  #include <set>
  #include <stdexcept>
-@@ -30,6 +31,11 @@
+@@ -31,6 +32,11 @@
  #include "ggml-alloc.h"
  #include "ggml-backend.h"
  #include "ggml.h"
@@ -7909,7 +7917,7 @@ index c5d2486..f2e26d9 100644
  #include "json.hpp"
  #include "zip.h"
  
-@@ -445,6 +451,21 @@ bool ModelLoader::init_from_diffusers_file(const std::string& file_path, const s
+@@ -446,6 +452,21 @@ bool ModelLoader::init_from_diffusers_file(const std::string& file_path, const s
  }
  
  SDVersion ModelLoader::get_sd_version() const {
@@ -7931,7 +7939,7 @@ index c5d2486..f2e26d9 100644
      TensorStorage token_embedding_weight, input_block_weight, context_ebedding_weight;
  
      for (const std::string prefix : {"", "model.diffusion_model.", "diffusion_model.", "transformer.", "unet.", "diffusion.", "wan."}) {
-@@ -1275,6 +1296,16 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
+@@ -1276,6 +1297,16 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
      std::atomic<uint64_t> bytes_processed(0);
  
      int num_threads_to_use = n_threads_;
@@ -7948,7 +7956,7 @@ index c5d2486..f2e26d9 100644
  
      int64_t start_time = ggml_time_ms();
  
-@@ -1321,6 +1352,14 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
+@@ -1322,6 +1353,14 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
                  }
              }
          }
@@ -7963,7 +7971,7 @@ index c5d2486..f2e26d9 100644
          if (tensors_to_process.empty()) {
              continue;
          }
-@@ -1349,7 +1388,11 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
+@@ -1350,7 +1389,11 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
          std::mutex backend_tensor_set_mutex;
  
          for (int i = 0; i < n_threads; ++i) {
@@ -7975,7 +7983,7 @@ index c5d2486..f2e26d9 100644
                  std::ifstream file;
                  zip_t* zip = nullptr;
                  if (is_zip) {
-@@ -1371,6 +1414,39 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
+@@ -1372,6 +1415,39 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
                  std::vector<uint8_t> read_buffer;
                  std::vector<uint8_t> convert_buffer;
                  std::vector<uint8_t> zip_entry_buffer;
@@ -8015,7 +8023,7 @@ index c5d2486..f2e26d9 100644
  
                  while (true) {
                      int64_t t0, t1;
-@@ -1454,9 +1530,7 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
+@@ -1455,9 +1531,7 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
                                  return false;
                              }
                          } else {
@@ -8026,7 +8034,7 @@ index c5d2486..f2e26d9 100644
                                  LOG_ERROR("read tensor data failed: '%s'", file_path.c_str());
                                  return false;
                              }
-@@ -1464,6 +1538,51 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
+@@ -1465,6 +1539,51 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
                          return true;
                      };
  
@@ -8075,10 +8083,10 @@ index c5d2486..f2e26d9 100644
 +                        continue;
 +                    }
 +
-                     char* read_buf    = nullptr;
-                     char* target_buf  = nullptr;
-                     char* convert_buf = nullptr;
-@@ -1558,6 +1677,16 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
+                     char* read_buf      = nullptr;
+                     char* target_buf    = nullptr;
+                     char* convert_buf   = nullptr;
+@@ -1563,6 +1682,16 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
                  if (zip != nullptr) {
                      zip_close(zip);
                  }
