@@ -681,6 +681,11 @@ sdcpp worktree commit 809c4db (branch upg/sdcpp-2027-01), stack patch f98c3be (8
   skips, hires gallery info has Hires fields + steps, timing.
 Also: exp/upstream7 CI run 53274411210 title job SUCCESS (artifact may exist; host still in progress).
 
+- 12:16: fixes folded in after self-review: adetailer.cfg_scale range -1 (inherit; sd_opt_set_float validated!
+  values outside range fail the option -> generation fails), width/height min 16, main.cpp std::filesystem::u8path
+  (no fs alias there), hires metadata block without pair deduction. sdcpp 9ec8a4a; main patch 5a963e3;
+  CI run 53277220226 (cancelled 53276851988); watcher marine-bison. Exp run 53274411210 title SUCCESS.
+
 ### PARITY v2.2.14 -> v3.0.0 (user demand 2027-01-02 ~12:00): restore ALL old features before calling it an upgrade
 
 Audit: app OpenAPI paths — all 89 v2.2.14 paths still exist (+13 new DGL/media routes). UI/settings/gallery/model
