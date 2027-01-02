@@ -73,6 +73,85 @@ index b0fb3ff..c32e9a1 100644
      if (image_bytes.empty()) {
          return false;
      }
+diff --git a/examples/common/dgl_model_sources.cpp b/examples/common/dgl_model_sources.cpp
+index 703c415..c9df5a9 100644
+--- a/examples/common/dgl_model_sources.cpp
++++ b/examples/common/dgl_model_sources.cpp
+@@ -3,11 +3,16 @@
+ #include <algorithm>
+ #include <charconv>
+ #include <chrono>
++#include <climits>
+ #include <cstdlib>
+ #include <iterator>
+ #include <stdexcept>
+ #include <utility>
+ 
++#ifndef _WIN32
++#include <unistd.h>
++#endif
++
+ #ifdef _WIN32
+ #ifndef NOMINMAX
+ #define NOMINMAX
+@@ -80,8 +85,38 @@ static bool inside(const fs::path& root, const fs::path& path) {
+     return parent == root.end() && child != path.end();
+ }
+ 
++// PS5SD: the console's fs::current_path() throws (pathconf fails: Invalid argument),
++// and fs::canonical/fs::weakly_canonical fail where realpath() does. getcwd() or "/",
++// and a path that is absolute and exists taken as it is, made normal by its text.
++static fs::path current_dir() {
++    std::error_code ec;
++    fs::path path = fs::current_path(ec);
++    if (!ec && !path.empty())
++        return path;
++    char buffer[PATH_MAX];
++#ifdef _WIN32
++    if (_getcwd(buffer, static_cast<int>(sizeof buffer)) != nullptr)
++#else
++    if (getcwd(buffer, sizeof buffer) != nullptr)
++#endif
++        return fs::path(buffer);
++    return fs::path("/");
++}
++
++static fs::path absolute_non_throwing(const fs::path& path) {
++    return path.is_absolute() ? path.lexically_normal() : (current_dir() / path).lexically_normal();
++}
++
++static fs::path canonical_or_normal(const fs::path& path) {
++    std::error_code ec;
++    fs::path canonical = fs::canonical(absolute_non_throwing(path), ec);
++    if (!ec && !canonical.empty())
++        return canonical;
++    return absolute_non_throwing(path);
++}
++
+ static fs::path canonical_download_root(const fs::path& path) {
+-    auto root = fs::weakly_canonical(fs::absolute(path));
++    auto root = canonical_or_normal(path);
+     if (!root.has_filename() && root.has_relative_path())
+         root = root.parent_path();
+     const auto status = fs::status(root);
+@@ -93,7 +128,7 @@ static fs::path canonical_download_root(const fs::path& path) {
+ DGLModelSources::DGLModelSources(const DGLModelSourceOptions& options,
+                                  std::vector<fs::path> model_roots,
+                                  std::function<bool(const fs::path&)> readable)
+-    : cwd_(fs::canonical(fs::current_path())), model_roots_(std::move(model_roots)), readable_(std::move(readable)), hosts_(options.hosts), threads_(options.threads.value_or(sd::download::default_threads())) {
++    : cwd_(canonical_or_normal(current_dir())), model_roots_(std::move(model_roots)), readable_(std::move(readable)), hosts_(options.hosts), threads_(options.threads.value_or(sd::download::default_threads())) {
+     // A missing root keeps its trailing separator, which adds an empty component that no child has.
+     for (auto& root : model_roots_)
+         if (!root.has_filename() && root.has_relative_path())
+@@ -281,7 +316,7 @@ fs::path DGLModelSources::download_target(const DGLModelSourceDeclaration& entry
+         !(readable_ && readable_(path.lexically_normal())))
+         throw std::runtime_error("UNC model path requires an explicitly allowed download directory");
+ #endif
+-    const auto target = fs::weakly_canonical(path);
++    const auto target = canonical_or_normal(path);
+     // The server reports these states to clients, so do not reveal files outside its model directories.
+     if (!model_roots_.empty() && std::none_of(model_roots_.begin(), model_roots_.end(),
+                                               [&](const auto& root) { return inside(root, target); })) {
 diff --git a/examples/common/generation_metadata.cpp b/examples/common/generation_metadata.cpp
 new file mode 100644
 index 0000000..05205ff
@@ -598,7 +677,7 @@ index 0000000..3125b42
 +// exception handler that answers 500 server_error with what was thrown.
 +void install_error_shape(httplib::Server& svr);
 diff --git a/examples/server/async_jobs.cpp b/examples/server/async_jobs.cpp
-index 668b587..bd1c236 100644
+index 668b587..140f2c2 100644
 --- a/examples/server/async_jobs.cpp
 +++ b/examples/server/async_jobs.cpp
 @@ -4,10 +4,12 @@
@@ -976,38 +1055,42 @@ index 668b587..bd1c236 100644
                  return !error && model_path_key(canonical) == model_path_key(part);
              }
              if (part == part.root_path())
-@@ -723,9 +884,7 @@ namespace {
-         const auto absolute = fs::absolute(file, error);
-         if (error)
-             return false;
+@@ -720,12 +881,8 @@ namespace {
+                 return false;
+         }
+ #endif
+-        const auto absolute = fs::absolute(file, error);
+-        if (error)
+-            return false;
 -        const auto resolved = fs::weakly_canonical(absolute, error);
 -        if (error)
 -            return false;
++        const auto absolute = model_absolute(file);
 +        const auto resolved = model_weakly_canonical(absolute);
          if (access == SD_DGL_FILE_WRITE) {
              if (!model_path_inside(policy.output, resolved))
                  return false;
-@@ -768,8 +927,8 @@ void configure_server_file_access(ServerModels& models, const SDSvrParams& param
+@@ -768,8 +925,8 @@ void configure_server_file_access(ServerModels& models, const SDSvrParams& param
      auto& policy = models.file_access;
      fs::path output_root =
          params.output_dir.empty()
 -            ? fs::weakly_canonical(fs::current_path()) / "output"
 -            : fs::weakly_canonical(fs::absolute(fs::u8path(params.output_dir)));
-+            ? model_weakly_canonical(fs::current_path()) / "output"
-+            : model_weakly_canonical(fs::absolute(fs::u8path(params.output_dir)));
++            ? model_weakly_canonical(model_current_path()) / "output"
++            : model_weakly_canonical(model_absolute(fs::u8path(params.output_dir)));
      if (output_root.has_relative_path() && !output_root.has_filename())
          output_root = output_root.parent_path();
      policy = {get_model_roots(params), output_root, {}, {}};
-@@ -777,7 +936,7 @@ void configure_server_file_access(ServerModels& models, const SDSvrParams& param
+@@ -777,7 +934,7 @@ void configure_server_file_access(ServerModels& models, const SDSvrParams& param
          if (!directory->empty())
              policy.models.push_back(make_model_root(fs::u8path(*directory), false));
      for (const auto& entry : config.embedding_map)
 -        policy.configured_files.insert(model_path_key(fs::weakly_canonical(fs::absolute(fs::u8path(entry.second)))));
-+        policy.configured_files.insert(model_path_key(model_weakly_canonical(fs::absolute(fs::u8path(entry.second)))));
++        policy.configured_files.insert(model_path_key(model_weakly_canonical(model_absolute(fs::u8path(entry.second)))));
      add_startup_model_sources(policy, config);
      std::vector<fs::path> roots;
      for (const auto& root : policy.models)
-@@ -915,6 +1074,101 @@ static void wait_for_job(ServerRuntime& runtime, std::unique_lock<std::mutex>& l
+@@ -915,6 +1072,101 @@ static void wait_for_job(ServerRuntime& runtime, std::unique_lock<std::mutex>& l
      }
  }
  
@@ -1109,7 +1192,7 @@ index 668b587..bd1c236 100644
  void async_job_worker(ServerRuntime& runtime) {
      AsyncJobManager& manager = *runtime.async_job_manager;
  
-@@ -946,6 +1200,7 @@ void async_job_worker(ServerRuntime& runtime) {
+@@ -946,6 +1198,7 @@ void async_job_worker(ServerRuntime& runtime) {
              job->started_at = unix_timestamp_now_ms();
              update_job_progress(*job, "waiting");
          }
@@ -1117,7 +1200,7 @@ index 668b587..bd1c236 100644
  
          std::vector<std::string> output_images;
          json output_info;
-@@ -956,6 +1211,7 @@ void async_job_worker(ServerRuntime& runtime) {
+@@ -956,6 +1209,7 @@ void async_job_worker(ServerRuntime& runtime) {
          json dgl_result_info;
          std::string error_message;
          const char* error_code = "generation_failed";
@@ -1125,7 +1208,7 @@ index 668b587..bd1c236 100644
          bool ok                = false;
  
          if (job->kind == AsyncJobKind::ImgGen) {
-@@ -969,6 +1225,13 @@ void async_job_worker(ServerRuntime& runtime) {
+@@ -969,6 +1223,13 @@ void async_job_worker(ServerRuntime& runtime) {
                                       output_fps,
                                       output_info,
                                       error_message);
@@ -1139,7 +1222,7 @@ index 668b587..bd1c236 100644
          } else if (job->kind == AsyncJobKind::Dgl) {
              const auto status = execute_dgl_job(runtime, *job, dgl_result_info, error_message);
              ok                = status == SD_STATUS_OK;
-@@ -1005,6 +1268,7 @@ void async_job_worker(ServerRuntime& runtime) {
+@@ -1005,6 +1266,7 @@ void async_job_worker(ServerRuntime& runtime) {
                  job->dgl_result_info        = std::move(dgl_result_info);
                  job->error_code.clear();
                  job->error_message.clear();
@@ -1147,7 +1230,7 @@ index 668b587..bd1c236 100644
              } else {
                  job->status        = AsyncJobStatus::Failed;
                  job->error_code    = error_code;
-@@ -1019,6 +1283,7 @@ void async_job_worker(ServerRuntime& runtime) {
+@@ -1019,6 +1281,7 @@ void async_job_worker(ServerRuntime& runtime) {
  
              purge_expired_jobs(manager);
          }
@@ -3306,10 +3389,22 @@ index 040adbe..cd7167f 100644
 +}
 +#endif
 diff --git a/examples/server/model_catalog.cpp b/examples/server/model_catalog.cpp
-index 68b398a..cdae780 100644
+index 68b398a..a046f89 100644
 --- a/examples/server/model_catalog.cpp
 +++ b/examples/server/model_catalog.cpp
-@@ -92,12 +92,48 @@ bool model_path_inside(const fs::path& root, const fs::path& path) {
+@@ -1,6 +1,11 @@
+ #include "model_catalog.h"
+ 
+ #include <algorithm>
++#include <climits>
++
++#ifndef _WIN32
++#include <unistd.h>
++#endif
+ #include <cctype>
+ #include <cmath>
+ #include <fstream>
+@@ -92,12 +97,70 @@ bool model_path_inside(const fs::path& root, const fs::path& path) {
      return child != path.end();
  }
  
@@ -3329,6 +3424,28 @@ index 68b398a..cdae780 100644
 +    if (!ec)
 +        ec = std::make_error_code(std::errc::no_such_file_or_directory);
 +    return {};
++}
++
++// PS5SD: fs::current_path() throws on the console (pathconf fails: Invalid
++// argument): getcwd() or "/".
++fs::path model_current_path() {
++    std::error_code ec;
++    fs::path path = fs::current_path(ec);
++    if (!ec && !path.empty())
++        return path;
++    char buffer[PATH_MAX];
++#ifdef _WIN32
++    if (_getcwd(buffer, static_cast<int>(sizeof buffer)) != nullptr)
++#else
++    if (getcwd(buffer, sizeof buffer) != nullptr)
++#endif
++        return fs::path(buffer);
++    return fs::path("/");
++}
++
++// PS5SD: fs::absolute() without fs::current_path() (throws on the console).
++fs::path model_absolute(const fs::path& path) {
++    return path.is_absolute() ? path.lexically_normal() : (model_current_path() / path).lexically_normal();
 +}
 +
 +// PS5SD: weakly_canonical where realpath() fails (the PS5): the path made
@@ -3351,7 +3468,8 @@ index 68b398a..cdae780 100644
 +
  ModelRoot make_model_root(const fs::path& path, bool primary) {
      ModelRoot root;
-     const auto absolute = fs::absolute(path);
+-    const auto absolute = fs::absolute(path);
++    const auto absolute = model_absolute(path);
      std::error_code ec;
      root.path = fs::weakly_canonical(absolute, ec);
 -    if (ec)
@@ -3359,7 +3477,7 @@ index 68b398a..cdae780 100644
          root.path = absolute.lexically_normal();
      root.primary  = primary;
      uint64_t hash = 14695981039346656037ULL;
-@@ -141,12 +177,12 @@ static void add_startup_index_shards(ServerFileAccess& policy, const fs::path& i
+@@ -141,12 +204,12 @@ static void add_startup_index_shards(ServerFileAccess& policy, const fs::path& i
      const auto shards = index.find("weight_map");
      if (shards == index.end() || !shards->is_object())
          return;
@@ -3375,25 +3493,27 @@ index 68b398a..cdae780 100644
              policy.configured_files.insert(model_path_key(path));
      }
  }
-@@ -157,7 +193,7 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
+@@ -156,8 +219,8 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
+         const auto& source = config.*slot.field;
          if (source.empty() || slot.field == &SDContextParams::tokenizer)
              continue;
-         const auto path     = fs::absolute(fs::u8path(source));
+-        const auto path     = fs::absolute(fs::u8path(source));
 -        const auto resolved = fs::weakly_canonical(path);
++        const auto path     = model_absolute(fs::u8path(source));
 +        const auto resolved = model_weakly_canonical(path);
          policy.configured_files.insert(model_path_key(resolved));
          if (fs::is_directory(resolved))
              policy.model_bundles.push_back(resolved);
-@@ -167,7 +203,7 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
+@@ -167,7 +230,7 @@ void add_startup_model_sources(ServerFileAccess& policy, const SDContextParams&
  
      auto add_tokenizer = [&](const std::string& path) {
          if (!path.empty())
 -            policy.configured_files.insert(model_path_key(fs::weakly_canonical(fs::absolute(fs::u8path(path)))));
-+            policy.configured_files.insert(model_path_key(model_weakly_canonical(fs::absolute(fs::u8path(path)))));
++            policy.configured_files.insert(model_path_key(model_weakly_canonical(model_absolute(fs::u8path(path)))));
      };
      if (config.tokenizer.find('=') == std::string::npos) {
          add_tokenizer(config.tokenizer);
-@@ -594,7 +630,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
+@@ -594,7 +657,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
          const auto& root = source.path;
          for (fs::recursive_directory_iterator it(directory), end; it != end; ++it) {
              std::error_code path_error;
@@ -3402,7 +3522,7 @@ index 68b398a..cdae780 100644
              if (path_error || !model_path_inside(root, canonical)) {
                  it.disable_recursion_pending();
                  report(source.id + "/" + it->path().lexically_relative(root).generic_u8string(),
-@@ -621,14 +657,14 @@ void refresh_model_catalog(ServerRuntime& runtime) {
+@@ -621,14 +684,14 @@ void refresh_model_catalog(ServerRuntime& runtime) {
          std::map<std::string, std::vector<json>> user_recipes;
          try {
              if (fs::exists(recipe_dir)) {
@@ -3419,7 +3539,7 @@ index 68b398a..cdae780 100644
                              throw std::runtime_error("recipe must be a file inside the model directory");
                          if (entry.file_size() > 1024 * 1024)
                              throw std::runtime_error("recipe exceeds 1 MiB");
-@@ -673,7 +709,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
+@@ -673,7 +736,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
          for (const auto& category : categories) {
              try {
                  for (const auto& directory : model_category_directories(source, category)) {
@@ -3428,7 +3548,7 @@ index 68b398a..cdae780 100644
                          report(display_path(directory), "category directory escapes model directory");
                          continue;
                      }
-@@ -812,7 +848,7 @@ ServerModelSelection resolve_model_selection(ServerRuntime& runtime, const json&
+@@ -812,7 +875,7 @@ ServerModelSelection resolve_model_selection(ServerRuntime& runtime, const json&
              throw std::runtime_error("unknown model or incorrect category: " + id);
          }
          const auto& root    = file->second.root.path;
@@ -3437,7 +3557,7 @@ index 68b398a..cdae780 100644
          if (!model_path_inside(root, path) || !fs::is_regular_file(path)) {
              throw std::runtime_error("model file must remain inside the model directory: " + id);
          }
-@@ -867,3 +903,15 @@ bool set_current_model(ServerRuntime& runtime, ServerModelSelection&& selection,
+@@ -867,3 +930,15 @@ bool set_current_model(ServerRuntime& runtime, ServerModelSelection&& selection,
      ++models.revision;
      return true;
  }
@@ -3454,10 +3574,10 @@ index 68b398a..cdae780 100644
 +    ++models.revision;
 +}
 diff --git a/examples/server/model_catalog.h b/examples/server/model_catalog.h
-index fa16947..e8fd879 100644
+index fa16947..986520f 100644
 --- a/examples/server/model_catalog.h
 +++ b/examples/server/model_catalog.h
-@@ -27,6 +27,11 @@ struct ModelFile {
+@@ -27,6 +27,15 @@ struct ModelFile {
  std::string model_path_key(const std::filesystem::path& path);
  bool model_path_inside(const std::filesystem::path& root, const std::filesystem::path& path);
  ModelRoot make_model_root(const std::filesystem::path& path, bool primary);
@@ -3466,10 +3586,14 @@ index fa16947..e8fd879 100644
 +// made normal by its text.
 +std::filesystem::path model_canonical(const std::filesystem::path& path, std::error_code& ec);
 +std::filesystem::path model_weakly_canonical(const std::filesystem::path& path);
++// PS5SD: fs::current_path() throws on the console (pathconf fails): getcwd() or "/".
++std::filesystem::path model_current_path();
++// PS5SD: fs::absolute() that does not call fs::current_path() (throws on the console).
++std::filesystem::path model_absolute(const std::filesystem::path& path);
  std::vector<ModelRoot> get_model_roots(const SDSvrParams& params);
  std::vector<std::filesystem::path> model_category_directories(const ModelRoot& root, const std::string& category);
  
-@@ -72,6 +77,9 @@ json model_generation_features(const ServerRuntime& runtime);
+@@ -72,6 +81,9 @@ json model_generation_features(const ServerRuntime& runtime);
  ServerModelSelection resolve_model_selection(ServerRuntime& runtime, const json& body, SDMode mode);
  // The caller holds the generation mutex across the switch and generation.
  bool set_current_model(ServerRuntime& runtime, ServerModelSelection&& selection, SDMode mode, std::string& error_message);
@@ -3702,7 +3826,7 @@ index 2993a63..65a0a3d 100644
          json r;
          r["samples_format"]      = "png";
 diff --git a/examples/server/routes_sdcpp.cpp b/examples/server/routes_sdcpp.cpp
-index c0608de..1112140 100644
+index c0608de..73a6104 100644
 --- a/examples/server/routes_sdcpp.cpp
 +++ b/examples/server/routes_sdcpp.cpp
 @@ -1,3 +1,5 @@
@@ -3754,7 +3878,7 @@ index c0608de..1112140 100644
          const auto& output  = runtime.models->file_access.output;
          auto paths          = json::array({output.generic_u8string()});
 -        const auto relative = output.lexically_relative(fs::weakly_canonical(fs::current_path()));
-+        const auto relative = output.lexically_relative(model_weakly_canonical(fs::current_path()));
++        const auto relative = output.lexically_relative(model_weakly_canonical(model_current_path()));
          if (!relative.empty())
              paths.push_back(relative.generic_u8string());
          result["media_output"] = {{"paths", std::move(paths)}};
@@ -4296,7 +4420,7 @@ index c0608de..1112140 100644
          res.set_header("Cache-Control", "no-store");
          AsyncJobManager& manager = *runtime->async_job_manager;
 diff --git a/examples/server/runtime.cpp b/examples/server/runtime.cpp
-index 7823261..febc4b1 100644
+index 7823261..06fddf7 100644
 --- a/examples/server/runtime.cpp
 +++ b/examples/server/runtime.cpp
 @@ -300,6 +300,7 @@ ArgOptions SDSvrParams::get_options() {
@@ -4336,7 +4460,18 @@ index 7823261..febc4b1 100644
      if (ec || !model_path_inside(it->root, canonical) || !fs::is_regular_file(canonical, ec) || ec)
          return "";
      return canonical.u8string();
-@@ -524,8 +527,9 @@ void refresh_upscaler_cache(ServerRuntime& rt) {
+@@ -505,9 +508,7 @@ void refresh_upscaler_cache(ServerRuntime& rt) {
+ 
+                 UpscalerEntry upscaler_entry;
+                 upscaler_entry.name = p.stem().u8string();
+-                std::error_code abs_ec;
+-                fs::path abs_path       = fs::absolute(p, abs_ec);
+-                upscaler_entry.fullpath = (abs_ec ? p : abs_path.lexically_normal()).u8string();
++                upscaler_entry.fullpath = model_absolute(p).u8string();
+                 upscaler_entry.path     = p.filename().u8string();
+ 
+                 std::error_code size_ec;
+@@ -524,8 +525,9 @@ void refresh_upscaler_cache(ServerRuntime& rt) {
                             cached.file_size == upscaler_entry.file_size &&
                             (!time_ec && cached.last_modified == upscaler_entry.last_modified);
                  });
@@ -4348,7 +4483,7 @@ index 7823261..febc4b1 100644
                  upscaler_entry.model_name    = "ESRGAN_" + std::to_string(upscaler_entry.scale) + "x";
  
                  new_cache.push_back(std::move(upscaler_entry));
-@@ -557,3 +561,149 @@ int64_t unix_timestamp_now_ms() {
+@@ -557,3 +559,149 @@ int64_t unix_timestamp_now_ms() {
                 std::chrono::system_clock::now().time_since_epoch())
          .count();
  }
