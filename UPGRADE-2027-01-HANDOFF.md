@@ -649,6 +649,38 @@ runs of the same ref, so do not push while a title build is in flight unless nee
   false), video metadata/infotext (sd_get_generation_metadata returns {} for video; video saves
   DGL source as parameters), hires metadata fields absent from the synthesized legacy JSON.
 
+### STATE 2027-01-02 12:13 — ADetailer + video/hires metadata WRITTEN; CI run 53276851988 building (patch f98c3be)
+
+sdcpp worktree commit 809c4db (branch upg/sdcpp-2027-01), stack patch f98c3be (8828 lines) pushed, CI run
+53276851988 (title job 164990204538, host job 164990204178), watcher session swift-shell. Files changed:
+- src/config.h: ADetailerConfig + ImageConfig::adetailer; src/api/options.cpp: adetailer.* image options.
+- examples/common/common.h: SDGenerationParams::adetailer (bool, default true); common.cpp to_image_opt():
+  sets adetailer.* from ad_model_path/ad_prompt/ad_negative_prompt/extra_ad_args (parse confidence,
+  denoising_strength, inpaint_width/height, inpaint_padding, mask_blur, steps, cfg_scale, mask_k_largest;
+  [PROMPT] substitution; empty ad_prompt/negative inherit the main ones); runtime.h ImgGenJobRequest::to_image_opt:
+  gen_params.adetailer = adetailer_enabled (+ first SDAPI pass prompt/size/strength prepended to extra_ad_args).
+- src/api/generation_program.cpp: flags["adetailer"] always set (false default); for entry image/image_edit/
+  image_inpaint and enabled+model_path: values ad_model_path, ad_prompt, ad_negative_prompt, ad_width, ad_height,
+  ad_strength, ad_steps (0->main steps), ad_cfg (<0->main cfg), ad_clip_skip, ad_padding, ad_mask_blur,
+  ad_confidence, ad_top_k.
+- templates: src/api/templates/image_adetailer.dgl (load_detector/detect/filter/box_masks+dilate/plan_mask_crops/
+  fold adetailer_refine_region); helper fns appended to image_helpers.dgl under {% if flags.adetailer %}
+  (adetailer_dilate/latent_mask/slice_sigmas/inpaint_patch/paste_region/refine_region; predictor prediction="auto",
+  cfg via {{guidance_function}}{{guidance_options}}, make_sigmas(guided,... scheduler{{schedule_options}}), sample
+  base+denoise_mask); include added in image.dgl/image_edit.dgl/image_inpaint.dgl before return.
+- server: routes_sdcpp capabilities features.adetailer = !defaults.ad_model_path.empty(); video mode gets
+  high_noise_sample_params again. main.cpp: ad_model_path added to file_access.configured_files at startup and
+  in sd_server_load (load_detector needs it).
+- metadata: src/api/generation_metadata.cpp: removed the video early-return (latent_shape frames), added frames/fps
+  keys, sample method/eta from first sample call, steps select only with single make_sigmas, hires extraction
+  (bindings hires_*), infotext adds Frames/FPS + Hires resize/steps/Denoising strength/Hires upscaler;
+  generation_hires.cpp adds values hires_denoising_strength + hires_upscaler; examples/common/generation_metadata.cpp
+  shim: legacy JSON kind video + frames/fps + hires block, webui fields Frames/FPS/Size etc.
+- NOT yet compile-tested (CI). After green: deploy eboot (ask user OK for quit/relaunch) → test: capabilities
+  adetailer true + Fix faces visible, img_gen with a face image (ad-models dir has face_yolov8n?), adetailer:false
+  skips, hires gallery info has Hires fields + steps, timing.
+Also: exp/upstream7 CI run 53274411210 title job SUCCESS (artifact may exist; host still in progress).
+
 ### PARITY v2.2.14 -> v3.0.0 (user demand 2027-01-02 ~12:00): restore ALL old features before calling it an upgrade
 
 Audit: app OpenAPI paths — all 89 v2.2.14 paths still exist (+13 new DGL/media routes). UI/settings/gallery/model
