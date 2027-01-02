@@ -649,6 +649,21 @@ runs of the same ref, so do not push while a title build is in flight unless nee
   false), video metadata/infotext (sd_get_generation_metadata returns {} for video; video saves
   DGL source as parameters), hires metadata fields absent from the synthesized legacy JSON.
 
+### STATE 2027-01-02 13:46 — full v3.0.0 verification sweep on console: ALL PASS (video/standby untested)
+
+- Build fc92be8 (with ADetailer RGBA fix) deployed on console as v3.0.0 (eboot 177081884 B).
+- Full sweep on that build, all jobs completed, no errors in app.log, no uncaught exceptions:
+  txt_gen 4.7s ("Hello!"); vision caption 2.9s; img_gen 256/4 9.4s; img2img 9.7s;
+  inpaint 7.5s; ref_images edit 11.9s; LoRA 11.6s; repeat=2 11.4s (2 images);
+  hires 256->384 13.9s; upscale 3.4s; sdapi txt2img 8.4s; OpenAI images 8.7s;
+  control_image on z-image-turbo-controlnet 24.9s; ADetailer on/off already verified (31.7s vs 18.3s).
+- Gallery: 11 new images, each with sdcpp metadata; hires block present; upscale sdcpp null (expected).
+- Model switch: sakura -> z-image-turbo (gen OK, gallery model z_image_turbo) -> sakura (gen OK).
+  ControlNet preset switch worked; back on sakura-turbo-uncensored-kit and idle.
+- capabilities: features all true (lora, init_image, mask_image, ref_images, hires, preview, cache,
+  vae_tiling, control_image, adetailer), text_generation available.
+- Still untested: video generation + video metadata (needs wan22-ti2v-5b switch, heavy),
+  standby (low value). Loop automation stopped here; main session asked the user about video.
 ### STATE 2027-01-02 13:36 — ADetailer WORKS on console (fc92be8 build); parity restored except video untested
 
 - Deployed fc92be8 build 13:33 (caps adetailer=true). ADetailer img_gen face prompt 512/8/seed7:
